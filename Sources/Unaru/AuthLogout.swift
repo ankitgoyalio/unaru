@@ -5,7 +5,13 @@ extension Auth {
         static let configuration = CommandConfiguration(abstract: "Revoke your saved Kite Session.")
 
         func run() async throws {
-            try await run(store: KeychainAuthStore(), terminal: InteractiveAuthTerminal(), kite: KiteSessionClient())
+            let lock = try AuthChangesLock.acquire()
+            defer { lock.release() }
+            try await run(
+                store: AuthEnvironment.makeStore(),
+                terminal: InteractiveAuthTerminal(),
+                kite: AuthEnvironment.makeKiteClient()
+            )
         }
 
         func run(store: any AuthStore, terminal: any AuthTerminal, kite: KiteSessionClient) async throws {

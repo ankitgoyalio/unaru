@@ -2,10 +2,28 @@ import Foundation
 import KiteConnect
 
 struct KiteSessionClient {
-    let session: URLSession
+    private let session: URLSession
 
     init(session: URLSession = URLSession(configuration: .ephemeral)) {
         self.session = session
+    }
+
+    // A nil result means Kite definitively rejected the access token.
+    func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
+        let client = KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+        let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
+        let profile: UserProfile
+        do {
+            profile = try await client.profile()
+        } catch KiteError.service(let error) where error.isSessionExpired {
+            return nil
+        } catch {
+            try Task.checkCancellation()
+            throw verificationFailure
+        }
+
+        guard !profile.userID.isEmpty else { throw verificationFailure }
+        return profile.userID
     }
 
     func revoke(accessToken: String, apiKey: String) async throws {

@@ -1,0 +1,20 @@
+import AppKit
+import Darwin
+import Foundation
+
+enum AuthEnvironment {
+    static func makeStore() -> any AuthStore { KeychainAuthStore() }
+
+    static func makeKiteClient() -> KiteSessionClient { KiteSessionClient() }
+
+    static func openBrowser(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
+
+    static func lockDirectory() -> URL? {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let count = confstr(_CS_DARWIN_USER_TEMP_DIR, &buffer, buffer.count)
+        guard count > 0, count <= buffer.count,
+              let directory = buffer.withUnsafeBufferPointer({ String(validatingCString: $0.baseAddress!) })
+        else { return nil }
+        return URL(fileURLWithPath: directory, isDirectory: true)
+    }
+}

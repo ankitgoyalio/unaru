@@ -1,0 +1,18 @@
+enum SavedSessionStatus {
+    case signedOut
+    case active(userID: String)
+    case rejected
+}
+
+func verifySavedSession(in store: any AuthStore, using kite: KiteSessionClient) async throws -> SavedSessionStatus {
+    guard let accessToken = try store.loadAccessToken() else { return .signedOut }
+    guard let credentials = try store.loadCredentials() else {
+        throw AuthFailure("Could not verify the Kite Session. Try again.")
+    }
+
+    if let userID = try await kite.verifiedUserID(accessToken: accessToken, apiKey: credentials.apiKey) {
+        return .active(userID: userID)
+    }
+    try store.clearAccessToken()
+    return .rejected
+}

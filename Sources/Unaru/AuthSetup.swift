@@ -14,7 +14,7 @@ extension Auth {
             let lock = try AuthChangesLock.acquire()
             defer { lock.release() }
             try run(
-                store: KeychainAuthStore(),
+                store: AuthEnvironment.makeStore(),
                 terminal: terminal,
                 confirmReplacement: terminal.confirmCredentialReplacement,
                 guide: { try Self.runWizard() }

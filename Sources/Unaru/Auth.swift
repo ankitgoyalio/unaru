@@ -1,4 +1,3 @@
-import AppKit
 import ArgumentParser
 import Foundation
 
@@ -15,10 +14,10 @@ struct Auth: ParsableCommand {
             let lock = try AuthChangesLock.acquire()
             defer { lock.release() }
             try await run(
-                store: KeychainAuthStore(),
+                store: AuthEnvironment.makeStore(),
                 terminal: InteractiveAuthTerminal(),
-                kite: KiteSessionClient(),
-                openBrowser: { NSWorkspace.shared.open($0) }
+                kite: AuthEnvironment.makeKiteClient(),
+                openBrowser: AuthEnvironment.openBrowser
             )
         }
 
@@ -45,7 +44,7 @@ struct Auth: ParsableCommand {
         ) async throws {
             try Task.checkCancellation()
 
-            if case .active(let userID) = try await kite.verifySavedSession(in: store) {
+            if case .active(let userID) = try await verifySavedSession(in: store, using: kite) {
                 terminal.write("Signed in as \(userID).")
                 return
             }
