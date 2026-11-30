@@ -1,0 +1,93 @@
+import AppKit
+import ArgumentParser
+import Foundation
+
+struct Auth: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Manage your Kite Connect Application and Kite Session.",
+        subcommands: [Login.self]
+    )
+
+    struct Login: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(abstract: "Sign in to Kite in your browser.")
+
+        func run() async throws {
+            try await run(
+                store: KeychainAuthStore(),
+                terminal: InteractiveAuthTerminal(),
+                kite: KiteSessionClient(),
+                openBrowser: { NSWorkspace.shared.open($0) }
+            )
+        }
+
+        func run(
+            store: any AuthStore,
+            terminal: any AuthTerminal,
+            kite: KiteSessionClient,
+            openBrowser: (URL) throws -> Bool,
+            timeout: Duration = .seconds(300)
+        ) async throws {
+            do {
+                try await signIn(store: store, terminal: terminal, kite: kite, openBrowser: openBrowser, timeout: timeout)
+            } catch is CancellationError {
+                throw AuthFailure("Kite sign-in was cancelled.")
+            }
+        }
+
+        private func signIn(
+            store: any AuthStore,
+            terminal: any AuthTerminal,
+            kite: KiteSessionClient,
+            openBrowser: (URL) throws -> Bool,
+            timeout: Duration
+        ) async throws {
+            try Task.checkCancellation()
+            let listener = try KiteCallbackListener()
+            defer { listener.close() }
+
+            guard try store.loadAccessToken() == nil else {
+                throw AuthFailure("A Kite Session is already saved.")
+            }
+
+            let credentials: ApplicationCredentials
+            if let saved = try store.loadCredentials() {
+                credentials = saved
+            } else {
+                credentials = try terminal.readCredentials()
+                try store.saveCredentials(credentials)
+            }
+
+            let state = UUID().uuidString
+            var loginURL = URLComponents()
+            loginURL.scheme = "https"
+            loginURL.host = "kite.zerodha.com"
+            loginURL.path = "/connect/login"
+            loginURL.queryItems = [
+                URLQueryItem(name: "v", value: "3"),
+                URLQueryItem(name: "api_key", value: credentials.apiKey),
+                URLQueryItem(name: "redirect_params", value: "state=\(state)"),
+            ]
+
+            try Task.checkCancellation()
+            guard let url = loginURL.url, try openBrowser(url) else {
+                throw AuthFailure("Could not open Kite in your default browser.")
+            }
+            terminal.write("Complete sign-in in your browser. Press Control-C to cancel.")
+            let requestToken = try await listener.receiveRequestToken(state: state, timeout: timeout)
+
+            try Task.checkCancellation()
+            let session = try await kite.exchange(requestToken: requestToken, credentials: credentials)
+            try Task.checkCancellation()
+            try store.saveAccessToken(session.accessToken)
+            terminal.write("Signed in as \(session.profile.userID).")
+        }
+    }
+}
+
+struct AuthFailure: LocalizedError {
+    let errorDescription: String?
+
+    init(_ message: String) {
+        self.errorDescription = message
+    }
+}
