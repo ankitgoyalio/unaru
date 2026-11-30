@@ -164,7 +164,7 @@ private func sendCallback(_ query: String) async throws -> Int {
     return try #require((response as? HTTPURLResponse)?.statusCode)
 }
 
-private final class MemoryAuthStore: AuthStore {
+final class MemoryAuthStore: AuthStore {
     private var credentials: ApplicationCredentials?
     private var accessToken: String?
 
@@ -175,7 +175,7 @@ private final class MemoryAuthStore: AuthStore {
     func clearAccessToken() throws { accessToken = nil }
 }
 
-private final class TestTerminal: AuthTerminal {
+final class TestTerminal: AuthTerminal {
     private(set) var output: [String] = []
 
     func readCredentials() throws -> ApplicationCredentials {

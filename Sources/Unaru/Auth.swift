@@ -5,7 +5,7 @@ import Foundation
 struct Auth: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Manage your Kite Connect Application and Kite Session.",
-        subcommands: [Login.self]
+        subcommands: [Login.self, Status.self]
     )
 
     struct Login: AsyncParsableCommand {
@@ -42,12 +42,15 @@ struct Auth: ParsableCommand {
             timeout: Duration
         ) async throws {
             try Task.checkCancellation()
+
+            if case .active(let userID) = try await kite.verifySavedSession(in: store) {
+                terminal.write("Signed in as \(userID).")
+                return
+            }
+
+            try Task.checkCancellation()
             let listener = try KiteCallbackListener()
             defer { listener.close() }
-
-            guard try store.loadAccessToken() == nil else {
-                throw AuthFailure("A Kite Session is already saved.")
-            }
 
             let credentials: ApplicationCredentials
             if let saved = try store.loadCredentials() {
