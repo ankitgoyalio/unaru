@@ -8,6 +8,20 @@ struct KiteSessionClient {
         self.session = session
     }
 
+    func revoke(accessToken: String, apiKey: String) async throws {
+        let client = KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+        let unconfirmed = AuthFailure("Kite could not confirm logout. Run unaru auth logout to retry.")
+        let revoked: Bool
+        do {
+            revoked = try await client.invalidateAccessToken()
+        } catch KiteError.service(let error) where error.isSessionExpired {
+            return
+        } catch {
+            throw unconfirmed
+        }
+        guard revoked else { throw unconfirmed }
+    }
+
     func exchange(requestToken: String, credentials: ApplicationCredentials) async throws -> UserSession {
         let result: UserSession
         do {

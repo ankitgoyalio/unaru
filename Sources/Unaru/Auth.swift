@@ -5,7 +5,7 @@ import Foundation
 struct Auth: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Manage your Kite Connect Application and Kite Session.",
-        subcommands: [Login.self]
+        subcommands: [Login.self, Logout.self]
     )
 
     struct Login: AsyncParsableCommand {
