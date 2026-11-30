@@ -8,24 +8,35 @@ protocol AuthTerminal {
 
 struct InteractiveAuthTerminal: AuthTerminal {
     func readCredentials() throws -> ApplicationCredentials {
+        try requireInteractiveInput()
+
+        let apiKey = try readCredential("Kite Connect API key: ")
+        let apiSecret = try readCredential("Kite Connect API secret: ")
+        return ApplicationCredentials(apiKey: apiKey, apiSecret: apiSecret)
+    }
+
+    func requireInteractiveInput() throws {
         guard isatty(STDIN_FILENO) == 1 else {
             throw AuthFailure("Open an interactive terminal to enter your Kite Connect Application credentials.")
         }
+    }
 
-        let apiKey = try readCredential("Kite Connect API key: ", flags: RPP_ECHO_ON)
-        let apiSecret = try readCredential("Kite Connect API secret: ", flags: RPP_ECHO_OFF)
-        return ApplicationCredentials(apiKey: apiKey, apiSecret: apiSecret)
+    func confirmCredentialReplacement() -> Bool {
+        print("Replace the saved Kite Connect Application credentials? [y/N] ", terminator: "")
+        fflush(nil)
+        let answer = readLine()?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return answer == "y" || answer == "yes"
     }
 
     func write(_ message: String) {
         print(message)
     }
 
-    private func readCredential(_ prompt: String, flags: Int32) throws -> String {
+    private func readCredential(_ prompt: String) throws -> String {
         var buffer = [CChar](repeating: 0, count: 1024)
         return try buffer.withUnsafeMutableBufferPointer { chars in
             defer { _ = memset_s(chars.baseAddress!, chars.count, 0, chars.count) }
-            guard readpassphrase(prompt, chars.baseAddress!, chars.count, flags | RPP_REQUIRE_TTY) != nil,
+            guard readpassphrase(prompt, chars.baseAddress!, chars.count, RPP_ECHO_OFF | RPP_REQUIRE_TTY) != nil,
                   let value = String(validatingCString: chars.baseAddress!),
                   !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   value.utf8.count < chars.count - 1

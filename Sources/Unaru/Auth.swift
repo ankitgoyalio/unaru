@@ -5,13 +5,15 @@ import Foundation
 struct Auth: ParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Manage your Kite Connect Application and Kite Session.",
-        subcommands: [Login.self, Status.self, Logout.self]
+        subcommands: [Setup.self, Login.self, Status.self, Logout.self]
     )
 
     struct Login: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Sign in to Kite in your browser.")
 
         func run() async throws {
+            let lock = try AuthChangesLock.acquire()
+            defer { lock.release() }
             try await run(
                 store: KeychainAuthStore(),
                 terminal: InteractiveAuthTerminal(),
