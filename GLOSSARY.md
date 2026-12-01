@@ -15,3 +15,6 @@ A short-lived, single-use credential issued by Kite Connect after a user signs i
 
 **Access Token**:
 A credential used with a **Kite Connect Application**'s API key to authenticate API requests for a **Kite Session**.
+
+**Equity Holding**:
+A delivery equity holding Kite reports for a Zerodha account. It can include shares held in demat and shares awaiting settlement.
