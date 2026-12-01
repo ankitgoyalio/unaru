@@ -1,8 +1,8 @@
 # unaru
 
-Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later,
-Swift 6.0 or later to build, and an interactive terminal and browser on the same
-Mac.
+Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later and
+Swift 6.0 or later to build. Sign in with a browser on the Mac or use SSH port
+forwarding to sign in from another device.
 
 ## Build from source
 
@@ -49,6 +49,28 @@ to the terminal to see your Zerodha user ID. Press Control-C to cancel. If port
 8765 is occupied, free the port before retrying. If you already registered the
 exact Redirect URL, you can start with login and enter credentials when prompted.
 With a saved session, login checks it with Kite first and reuses it if active.
+
+### Sign in over SSH
+
+On the device where you will open the browser, connect to the Mac with an SSH
+server that permits local port forwarding. Replace `user@mac-host` with your SSH
+destination. A Tailscale hostname also works.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 user@mac-host
+```
+
+From the checkout on the Mac, run this in the SSH session and leave it open.
+
+```sh
+.build/release/unaru auth login --no-browser
+```
+
+Open the printed sign-in link in the browser on the device that started the
+tunnel. Kite uses the registered `http://127.0.0.1:8765/kite/callback` redirect,
+and the tunnel sends the callback to Unaru on the Mac. If Unaru already has an
+active Kite Session, it reports that you are signed in and skips the link.
+Keep the printed link and browser callback URL private.
 
 ## Check status and sign out
 

@@ -35,7 +35,12 @@ final class MemoryAuthStore: AuthStore {
 }
 
 final class TestTerminal: AuthTerminal {
+    private let onWrite: (String) -> Void
     private(set) var output: [String] = []
+
+    init(onWrite: @escaping (String) -> Void = { _ in }) {
+        self.onWrite = onWrite
+    }
 
     func readCredentials() throws -> ApplicationCredentials {
         ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret")
@@ -43,5 +48,6 @@ final class TestTerminal: AuthTerminal {
 
     func write(_ message: String) {
         output.append(message)
+        onWrite(message)
     }
 }

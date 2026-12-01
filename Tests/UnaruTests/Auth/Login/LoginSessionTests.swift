@@ -36,7 +36,9 @@ extension LoginTests {
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
 
-        await expectAuthFailure("Could not open Kite in your default browser.") {
+        await expectAuthFailure(
+            "Could not open Kite in your default browser. Run unaru auth login --no-browser to open the link yourself."
+        ) {
             try await command.run(
                 store: store,
                 terminal: terminal,

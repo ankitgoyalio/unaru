@@ -26,15 +26,7 @@ struct LoginTests {
             terminal: terminal,
             kite: KiteSessionClient(session: URLSession(configuration: configuration)),
             openBrowser: { url in
-                let state = try loginState(in: url)
-                Task {
-                    do {
-                        let status = try await sendCallback("state=\(state)&request_token=test-request&status=success")
-                        #expect(status == 200)
-                    } catch {
-                        Issue.record(error)
-                    }
-                }
+                try completeSignIn(using: url)
                 return true
             },
             timeout: .seconds(2)
@@ -43,6 +35,37 @@ struct LoginTests {
         #expect(try store.loadCredentials() == ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret"))
         #expect(try store.loadAccessToken() == "test-access")
         #expect(terminal.output == ["Complete sign-in in your browser. Press Control-C to cancel.", "Signed in as AB1234."])
+    }
+
+    @Test func noBrowserLoginPrintsLinkAndSavesKiteSession() async throws {
+        let command = try #require(try Unaru.parseAsRoot(["auth", "login", "--no-browser"]) as? Auth.Login)
+        let store = MemoryAuthStore()
+        let terminal = TestTerminal { line in
+            guard let url = URL(string: line), url.scheme == "https" else { return }
+            do {
+                try completeSignIn(using: url)
+            } catch {
+                Issue.record(error)
+            }
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [KiteExchangeStub.self]
+
+        try await command.run(
+            store: store,
+            terminal: terminal,
+            kite: KiteSessionClient(session: URLSession(configuration: configuration)),
+            openBrowser: { _ in
+                Issue.record("Manual sign-in must skip the browser launcher.")
+                return false
+            },
+            timeout: .seconds(2)
+        )
+
+        #expect(terminal.output.count == 3)
+        #expect(terminal.output.last == "Signed in as AB1234.")
+        #expect(!terminal.output.contains { $0.contains("test-secret") || $0.contains("test-access") })
+        #expect(try store.loadAccessToken() == "test-access")
     }
 
     @Test func occupiedPortStopsLoginBeforeOpeningBrowser() async throws {
@@ -153,6 +176,18 @@ struct LoginTests {
 
         let listener = try KiteCallbackListener()
         listener.close()
+    }
+}
+
+private func completeSignIn(using url: URL) throws {
+    let state = try loginState(in: url)
+    Task {
+        do {
+            let status = try await sendCallback("state=\(state)&request_token=test-request&status=success")
+            #expect(status == 200)
+        } catch {
+            Issue.record(error)
+        }
     }
 }
 

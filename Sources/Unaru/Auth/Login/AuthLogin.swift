@@ -14,6 +14,9 @@ extension Auth {
     struct Login: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Sign in to Kite in your browser.")
 
+        @Flag(help: "Print the Kite sign-in link so you can open it yourself.")
+        var noBrowser = false
+
         func run() async throws {
             let lock = try AuthChangesLock.acquire()
             defer { lock.release() }
@@ -77,10 +80,18 @@ extension Auth {
             ]
 
             try Task.checkCancellation()
-            guard let url = loginURL.url, try openBrowser(url) else {
-                throw AuthFailure("Could not open Kite in your default browser.")
+            guard let url = loginURL.url else {
+                throw AuthFailure("Could not create the Kite sign-in link.")
             }
-            terminal.write("Complete sign-in in your browser. Press Control-C to cancel.")
+            if noBrowser {
+                terminal.write("Open this link in your browser within five minutes. Press Control-C to cancel.")
+                terminal.write(url.absoluteString)
+            } else {
+                guard try openBrowser(url) else {
+                    throw AuthFailure("Could not open Kite in your default browser. Run unaru auth login --no-browser to open the link yourself.")
+                }
+                terminal.write("Complete sign-in in your browser. Press Control-C to cancel.")
+            }
             let requestToken = try await listener.receiveRequestToken(state: state, timeout: timeout)
 
             try Task.checkCancellation()
