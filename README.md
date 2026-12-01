@@ -254,6 +254,17 @@ The macOS CI job runs these checks in that order. For one command's process
 fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
 command name.
 
+### Author a setup wizard
+
+Copy the [repository wizard template](scripts/wizard-template.sh) and replace the
+example stages in `run_wizard`. The template is adapted from the installed
+`wizard` skill.
+
+Use an existing, trusted directory for `ENV_FILE` and run one writer per file
+at a time. The template rejects symlink destinations, including dangling
+links, and atomically replaces regular dotenv files with mode `0600`. A failed
+update removes the temporary file and preserves the previous file.
+
 ### Inspect the pinned Kite SDK
 
 Read the `swiftkiteconnect` pin in [`Package.resolved`](Package.resolved) for

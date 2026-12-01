@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import unittest
 
-TEMPLATE = Path(__file__).resolve().parents[2] / ".agents/skills/wizard/template.sh"
+TEMPLATE = Path(__file__).resolve().parents[2] / "scripts/wizard-template.sh"
 
 
 class WriteEnvironmentTests(unittest.TestCase):
@@ -15,13 +15,11 @@ class WriteEnvironmentTests(unittest.TestCase):
         self.env_file = self.directory / ".env"
 
     def run_write(self):
-        library, stages, _ = TEMPLATE.read_text().partition("\n# STAGES:")
-        self.assertTrue(stages, "Could not locate the example wizard stages")
         return subprocess.run(
-            ["/bin/bash", "-s", "--", str(self.env_file)],
+            ["/bin/bash", "-s", "--", str(TEMPLATE)],
             cwd=self.directory,
-            env={"PATH": f"{self.directory}:/usr/bin:/bin"},
-            input=library + '\nENV_FILE="$1"\nif write_env TOKEN "it\x27s new"; then exit 0; else exit 1; fi\n',
+            env={"PATH": f"{self.directory}:/usr/bin:/bin", "ENV_FILE": str(self.env_file)},
+            input='source "$1"\nif write_env TOKEN "it\x27s new"; then exit 0; else exit 1; fi\n',
             text=True,
             capture_output=True,
             timeout=5,

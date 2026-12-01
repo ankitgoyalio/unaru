@@ -7,7 +7,7 @@ description: Generate an interactive bash wizard that walks a human through step
 
 A **wizard** is a bash script that walks a human, step by step, through a manual procedure that's tedious to do by hand and tedious to re-explain to an AI every time. It opens each URL, says exactly what to click and copy, captures the values, writes them where they belong (`.env`, GitHub secrets), confirms at every stage, and shows how many stages are left. It might configure third-party services, run a one-off migration, or move the project from one state to another.
 
-[template.sh](template.sh) provides stage progress, confirmation gates, cross-platform URL opening, hidden secret entry, dotenv upserts, GitHub Actions settings, and a closing summary. Copy it as the starting point for each wizard and keep the helpers its stages use.
+The delightful UX is already solved by [template.sh](template.sh): stage-by-stage progress, confirmation gates, cross-platform URL opening (including WSL), hidden secret entry, idempotent `.env` upserts, `gh secret`/`gh variable` writes, and a closing summary. **Your job is only to scope the procedure and author its stages.** The library above the `STAGES` marker is identical in every wizard; that consistency is the point: never hand-edit it.
 
 A wizard is ephemeral by default: built for one run, saved to a scratch or `scripts/` path, deleted when the job's done. Commit it only when the user wants a repeatable setup path that should live in the repo.
 
@@ -34,9 +34,7 @@ For each stage, write the precise path a human follows: which URL to open, what 
 
 Copy `template.sh` to the target path. Replace the example stage with one `stage` per step, in dependency order. Use the library helpers: `stage`, `say`/`step`, `open_url`, `ask`/`ask_secret`, `write_env`, `set_secret`/`set_var`, `pause`/`confirm`. Set `TOTAL_STAGES` to the number of stages you wrote.
 
-Open the URL before asking for its value, use `ask_secret` for secrets, use `write_env` for values stored in dotenv, and use `set_secret` for secrets CI needs. Use `confirm` before irreversible actions. Keep each stage focused so its instructions fit on screen.
-
-Point `ENV_FILE` at a regular file or a new filename in an existing, trusted directory. Run one writer per file at a time. `write_env` rejects symlink destinations, including dangling links. It writes a same-directory temporary file at mode `0600` and atomically replaces the destination. If the update fails, it returns nonzero, removes its temporary file, and preserves the previous file.
+Hold the bar the template sets: open the URL before asking for its value, use `ask_secret` for anything secret, `write_env` every persisted value, `set_secret` only the values CI actually needs, and `confirm` before any irreversible action. Each `stage` clears the screen so only the current step is visible: keep a stage to one focused task so nothing the human needs scrolls away. Don't touch the library above the marker.
 
 ### 4. Verify and hand off
 
