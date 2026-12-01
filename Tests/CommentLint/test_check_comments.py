@@ -43,7 +43,6 @@ class CommentLintTests(unittest.TestCase):
         self.write("model.swift", 'let value = 1 /* outer /* inner */ body */\n')
         self.write("example.py", 'text = "# string"  # trailing\n')
         self.write("example.sh", '#!/bin/sh\ncat <<EOF\n# payload\nEOF\necho "# string" # trailing\n')
-        self.write(".gitignore", '\\#pattern\n# ignore comment\n')
         self.write(".github/workflows/test.yml", '- run: | # YAML\n    echo "# literal" # shell\n')
 
         result = self.lint("--inventory")
@@ -52,11 +51,21 @@ class CommentLintTests(unittest.TestCase):
         self.assertEqual(result.stdout.splitlines(), [
             ".github/workflows/test.yml:1: # YAML",
             ".github/workflows/test.yml:2: # shell",
-            ".gitignore:2: # ignore comment",
             "example.py:1: # trailing",
             "example.sh:5: # trailing",
             "model.swift:1: /* outer /* inner */ body */",
         ])
+
+    def test_allows_gitignore_comments_and_checks_lint_configuration(self):
+        self.write(".gitignore", "# Build products\n.build/\n")
+        self.write("Sources/.gitignore", "# Local files\nlocal.swift\n")
+        self.assertEqual(self.lint().returncode, 0)
+        self.assertEqual(self.lint("--inventory").stdout, "")
+
+        self.write(".swiftformat", "  # Formatting comment\n")
+        result = self.lint()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(".swiftformat:1: error: New code comment", result.stdout)
 
     def test_ratchet_rejects_duplicates_and_edits_and_accepts_deletion(self):
         self.write("model.swift", "// existing\nlet value = 1\n")

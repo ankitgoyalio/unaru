@@ -44,7 +44,7 @@ def paths(output):
 def syntax(path):
     if path.startswith(".githooks/"):
         return ".sh"
-    if Path(path).name in (".gitignore", ".swiftformat") or path.endswith("-requirements.txt"):
+    if Path(path).name == ".swiftformat" or path.endswith("-requirements.txt"):
         return "hash-config"
     return Path(path).suffix
 
@@ -74,9 +74,7 @@ def comments(path, source, notice):
         found = (Comment(token.start[0], token.string.encode())
                  for token in tokenize.tokenize(BytesIO(source).readline) if token.type == tokenize.COMMENT)
     elif language == "hash-config":
-        lines = source.splitlines()
-        if Path(path).name != ".gitignore":
-            lines = [line.lstrip() for line in lines]
+        lines = [line.lstrip() for line in source.splitlines()]
         found = (Comment(line, text) for line, text in enumerate(lines, 1) if text.startswith(b"#"))
     elif language in PARSERS:
         found = parsed_comments(source, PARSERS[language], path.startswith(".github/workflows/"))

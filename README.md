@@ -274,8 +274,8 @@ error affects those commands. The process runner already uses `.build/security`.
 Keep implementation decisions in [ADRs](docs/adr/). The comment check allows
 existing comments at their current paths and rejects new or edited comments.
 Deleting a comment removes its allowance when the change merges. The rule
-exempts valid Swift file headers, shell shebangs, and the SwiftPM tools-version
-directive.
+exempts valid Swift file headers, shell shebangs, the SwiftPM tools-version
+directive, and `.gitignore` comments.
 
 Set up the comment checker from the package root and run the local checks:
 
@@ -290,7 +290,7 @@ swiftformat --lint Package.swift Sources Tests
 Use `--inventory` to list existing comments or omit `--base` for a strict check.
 CI uses the PR base commit or the pre-push commit on `main`. The checker covers
 Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
-GitHub workflows, and comments in ignore and lint configuration files.
+GitHub workflows, and comments in lint configuration files.
 
 Swift files in `Sources` and `Tests` start with the following header and a blank
 line. Use the actual filename, author, and creation date (`YYYY/MM/DD`) and
