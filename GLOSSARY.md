@@ -18,3 +18,15 @@ A credential used with a **Kite Connect Application**'s API key to authenticate 
 
 **Equity Holding**:
 A delivery equity holding Kite reports for a Zerodha account. It can include shares held in demat and shares awaiting settlement.
+
+**Net Position**:
+The net exposure Kite reports for an instrument on an exchange and under a trading product. A **Net Position** can have zero quantity and still carry profit or loss.
+
+**Available Funds**:
+The net balance Kite reports as available for trading in a segment.
+
+**Used Margin**:
+The total margin Kite reports as utilised in a trading segment.
+
+**Order**:
+An instruction to buy or sell an instrument. Kite reports its status and how much of the requested quantity has filled.
