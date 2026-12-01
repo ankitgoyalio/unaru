@@ -20,17 +20,8 @@ struct Funds: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let store = AuthEnvironment.makeStore()
-        guard let accessToken = try store.loadAccessToken(),
-              let credentials = try store.loadCredentials()
-        else { throw AuthFailure("Signed out. Run unaru auth login to sign in.") }
-
-        let client = AuthEnvironment.makeKiteClient()
-        guard let margins = try await client.margins(
-            accessToken: accessToken,
-            apiKey: credentials.apiKey
-        ) else {
-            throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
+        let margins = try await readSavedSession { client, accessToken, apiKey in
+            try await client.margins(accessToken: accessToken, apiKey: apiKey)
         }
 
         var balances = [SegmentBalance(segment: .equity, margins: margins.equity)]
@@ -38,13 +29,7 @@ struct Funds: AsyncParsableCommand {
             balances.append(SegmentBalance(segment: .commodity, margins: commodity))
         }
         if json {
-            let data: Data
-            do {
-                data = try JSONEncoder().encode(balances)
-            } catch {
-                throw AuthFailure("Could not format funds as JSON.")
-            }
-            print(String(decoding: data, as: UTF8.self))
+            try ReadCommandOutput.printJSON(balances, failureMessage: "Could not format funds as JSON.")
         } else {
             printTable(balances)
         }
@@ -52,26 +37,14 @@ struct Funds: AsyncParsableCommand {
 
     private func printTable(_ balances: [SegmentBalance]) {
         let header = ["Segment", "Enabled", "Available Funds", "Used Margin"]
-        let amountFormat = FloatingPointFormatStyle<Double>.number
-            .locale(Locale(identifier: "en_US_POSIX"))
-            .grouping(.never)
-            .precision(.fractionLength(2...))
-        let rows = [header] + balances.map { balance in
+        let amountFormat = ReadCommandOutput.numberFormat(minimumFractionDigits: 2)
+        let rows = balances.map { balance in
             [
                 balance.segment, balance.enabled ? "Yes" : "No",
                 balance.availableFunds.formatted(amountFormat), balance.usedMargin.formatted(amountFormat),
             ]
         }
-        let widths = header.indices.map { column in
-            rows.map { $0[column].count }.max() ?? 0
-        }
-        for row in rows {
-            let cells = row.enumerated().map { column, value in
-                let padding = String(repeating: " ", count: widths[column] - value.count)
-                return column < 2 ? value + padding : padding + value
-            }
-            print(cells.joined(separator: "  "))
-        }
+        ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 2)
     }
 }
 

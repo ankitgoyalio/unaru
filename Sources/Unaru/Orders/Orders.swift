@@ -18,27 +18,12 @@ struct Orders: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let store = AuthEnvironment.makeStore()
-        guard let accessToken = try store.loadAccessToken(),
-              let credentials = try store.loadCredentials()
-        else { throw AuthFailure("Signed out. Run unaru auth login to sign in.") }
-
-        let client = AuthEnvironment.makeKiteClient()
-        guard let orders = try await client.orders(
-            accessToken: accessToken,
-            apiKey: credentials.apiKey
-        ) else {
-            throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
+        let orders = try await readSavedSession { client, accessToken, apiKey in
+            try await client.orders(accessToken: accessToken, apiKey: apiKey)
         }
         let summaries = orders.map(OrderSummary.init)
         if json {
-            let data: Data
-            do {
-                data = try JSONEncoder().encode(summaries)
-            } catch {
-                throw AuthFailure("Could not format Orders as JSON.")
-            }
-            print(String(decoding: data, as: UTF8.self))
+            try ReadCommandOutput.printJSON(summaries, failureMessage: "Could not format Orders as JSON.")
         } else if summaries.isEmpty {
             print("No orders found for today.")
         } else {
@@ -48,27 +33,15 @@ struct Orders: AsyncParsableCommand {
 
     private func printTable(_ orders: [OrderSummary]) {
         let header = ["Order ID", "Placement Time", "Symbol", "Exchange", "Side", "Status", "Qty", "Filled Qty"]
-        let quantityFormat = FloatingPointFormatStyle<Double>.number
-            .locale(Locale(identifier: "en_US_POSIX"))
-            .grouping(.never)
-            .precision(.fractionLength(0...))
-        let rows = [header] + orders.map { order in
+        let quantityFormat = ReadCommandOutput.numberFormat(minimumFractionDigits: 0)
+        let rows = orders.map { order in
             [
                 order.orderID, order.orderTimestamp, order.tradingSymbol, order.exchange,
                 order.transactionType, order.status,
                 order.quantity.formatted(quantityFormat), order.filledQuantity.formatted(quantityFormat),
             ]
         }
-        let widths = header.indices.map { column in
-            rows.map { $0[column].count }.max() ?? 0
-        }
-        for row in rows {
-            let cells = row.enumerated().map { column, value in
-                let padding = String(repeating: " ", count: widths[column] - value.count)
-                return column < 6 ? value + padding : padding + value
-            }
-            print(cells.joined(separator: "  "))
-        }
+        ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 6)
     }
 }
 

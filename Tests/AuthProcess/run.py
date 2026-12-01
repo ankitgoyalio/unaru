@@ -134,14 +134,14 @@ class AuthProcessTests(unittest.TestCase):
             for line in (self.state / "kite-requests.jsonl").read_text().splitlines()
         ]
 
-    def run_holdings(self, *flags):
-        return subprocess.run([self.executable, "holdings", *flags], cwd=self.state,
+    def run_read_command(self, name, *flags):
+        return subprocess.run([self.executable, name, *flags], cwd=self.state,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
 
-    def assert_holdings_request(self):
+    def assert_kite_get(self, path):
         self.assertEqual(self.kite_requests(), [{
             "method": "GET",
-            "url": "https://api.kite.trade/portfolio/holdings",
+            "url": f"https://api.kite.trade{path}",
             "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
         }])
 
@@ -169,17 +169,6 @@ class AuthProcessTests(unittest.TestCase):
     def assert_hidden(self, output):
         for credential in (API_KEY, API_SECRET, ACCESS_TOKEN):
             self.assertTrue(credential not in output, "A disposable credential appeared in output")
-
-    def run_positions(self, *flags):
-        return subprocess.run([self.executable, "positions", *flags], cwd=self.state,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
-
-    def assert_positions_request(self):
-        self.assertEqual(self.kite_requests(), [{
-            "method": "GET",
-            "url": "https://api.kite.trade/portfolio/positions",
-            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
-        }])
 
     def set_position_views(self, *, empty_net=False):
         short = {
@@ -210,7 +199,7 @@ class AuthProcessTests(unittest.TestCase):
         self.save_session()
         self.set_position_views()
 
-        result = self.run_positions()
+        result = self.run_read_command("positions")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -223,14 +212,14 @@ class AuthProcessTests(unittest.TestCase):
             ["INFY", "BSE", "CNC", "0", "0.00", "1500.00", "-7.20"],
             ["TCS", "NSE", "NRML", "6", "248.00", "249.50", "9.00"],
         ])
-        self.assert_positions_request()
+        self.assert_kite_get("/portfolio/positions")
         self.assert_saved_session()
 
     def test_positions_json_preserves_the_net_rows_and_numeric_types(self):
         self.save_session()
         self.set_position_views()
 
-        result = self.run_positions("--json")
+        result = self.run_read_command("positions", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -247,7 +236,7 @@ class AuthProcessTests(unittest.TestCase):
             self.assertIs(type(position["quantity"]), int)
             for field in ("averagePrice", "lastPrice", "pnl"):
                 self.assertIn(type(position[field]), (int, float))
-        self.assert_positions_request()
+        self.assert_kite_get("/portfolio/positions")
         self.assert_saved_session()
 
     def test_positions_reports_an_empty_net_view_even_with_day_activity(self):
@@ -256,15 +245,15 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_position_views(empty_net=True)
 
-                result = self.run_positions(*flags)
+                result = self.run_read_command("positions", *flags)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, b"")
-                self.assert_positions_request()
+                self.assert_kite_get("/portfolio/positions")
 
     def test_positions_help_describes_the_command_and_json_option(self):
-        result = self.run_positions("--help")
+        result = self.run_read_command("positions", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -278,7 +267,7 @@ class AuthProcessTests(unittest.TestCase):
 
         for flags in ((), ("--json",)):
             with self.subTest(flags=flags):
-                result = self.run_positions(*flags)
+                result = self.run_read_command("positions", *flags)
 
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(result.stdout, b"")
@@ -304,7 +293,7 @@ class AuthProcessTests(unittest.TestCase):
                 with self.subTest(status=status, flags=flags, error_type=body.get("error_type")):
                     self.set_kite_response(body, status=status)
 
-                    result = self.run_positions(*flags)
+                    result = self.run_read_command("positions", *flags)
 
                     self.assertNotEqual(result.returncode, 0)
                     self.assertEqual(result.stdout, b"")
@@ -312,32 +301,21 @@ class AuthProcessTests(unittest.TestCase):
                     if diagnostic == b"Try again":
                         self.assertNotIn(b"unaru auth login", result.stderr)
                     self.assert_hidden(result.stderr)
-                    self.assert_positions_request()
+                    self.assert_kite_get("/portfolio/positions")
                     self.assert_saved_session()
 
     def test_holdings_displays_kite_values_with_an_authenticated_request(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
-        result = self.run_holdings()
+        result = self.run_read_command("holdings")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
         header, row = result.stdout.decode().splitlines()
         self.assert_holdings_table(header, row)
         self.assert_hidden(result.stdout)
-        self.assert_holdings_request()
-
-    def run_funds(self, *flags):
-        return subprocess.run([self.executable, "funds", *flags], cwd=self.state,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
-
-    def assert_funds_request(self):
-        self.assertEqual(self.kite_requests(), [{
-            "method": "GET",
-            "url": "https://api.kite.trade/user/margins",
-            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
-        }])
+        self.assert_kite_get("/portfolio/holdings")
 
     def set_funds_response(self, *, include_commodity):
         equity = {
@@ -366,7 +344,7 @@ class AuthProcessTests(unittest.TestCase):
         self.save_session()
         self.set_funds_response(include_commodity=True)
 
-        result = self.run_funds()
+        result = self.run_read_command("funds")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -374,14 +352,14 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(re.split(r" {2,}", header), ["Segment", "Enabled", "Available Funds", "Used Margin"])
         self.assertEqual(equity.split(), ["equity", "Yes", "99725.05", "106716.2345"])
         self.assertEqual(commodity.split(), ["commodity", "No", "1500.00", "25.50"])
-        self.assert_funds_request()
+        self.assert_kite_get("/user/margins")
         self.assert_saved_session()
 
     def test_funds_json_preserves_types_and_reported_values(self):
         self.save_session()
         self.set_funds_response(include_commodity=True)
 
-        result = self.run_funds("--json")
+        result = self.run_read_command("funds", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -392,7 +370,7 @@ class AuthProcessTests(unittest.TestCase):
         ])
         for balance in balances:
             self.assertIsInstance(balance["enabled"], bool)
-        self.assert_funds_request()
+        self.assert_kite_get("/user/margins")
         self.assert_saved_session()
 
     def test_funds_only_shows_equity_when_commodity_is_absent(self):
@@ -401,7 +379,7 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_funds_response(include_commodity=False)
 
-                result = self.run_funds(*flags)
+                result = self.run_read_command("funds", *flags)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stderr, b"")
@@ -413,7 +391,7 @@ class AuthProcessTests(unittest.TestCase):
                 else:
                     _, equity = result.stdout.decode().splitlines()
                     self.assertEqual(equity.split(), ["equity", "Yes", "99725.05", "106716.2345"])
-                self.assert_funds_request()
+                self.assert_kite_get("/user/margins")
 
     def assert_funds_failure(self, result, diagnostic):
         self.assert_hidden(result.stdout + result.stderr)
@@ -428,7 +406,7 @@ class AuthProcessTests(unittest.TestCase):
 
         for flags in ((), ("--json",)):
             with self.subTest(flags=flags):
-                result = self.run_funds(*flags)
+                result = self.run_read_command("funds", *flags)
 
                 self.assert_funds_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
@@ -446,10 +424,10 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_kite_response(rejection, status=403)
 
-                result = self.run_funds(*flags)
+                result = self.run_read_command("funds", *flags)
 
                 self.assert_funds_failure(result, b"unaru auth login")
-                self.assert_funds_request()
+                self.assert_kite_get("/user/margins")
                 self.assert_saved_session()
 
     def test_funds_reports_retryable_kite_failure_and_preserves_the_session(self):
@@ -463,15 +441,15 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_kite_response(outage, status=503)
 
-                result = self.run_funds(*flags)
+                result = self.run_read_command("funds", *flags)
 
                 self.assert_funds_failure(result, b"Try again")
                 self.assertNotIn(b"unaru auth login", result.stderr)
-                self.assert_funds_request()
+                self.assert_kite_get("/user/margins")
                 self.assert_saved_session()
 
     def test_funds_help_lists_json_without_a_session(self):
-        result = self.run_funds("--help")
+        result = self.run_read_command("funds", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -482,7 +460,7 @@ class AuthProcessTests(unittest.TestCase):
         self.save_session()
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
-        result = self.run_holdings("--json")
+        result = self.run_read_command("holdings", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -499,14 +477,14 @@ class AuthProcessTests(unittest.TestCase):
         self.assertIs(type(summary[0]["quantity"]), int)
         self.assertIs(type(summary[0]["t1Quantity"]), int)
         self.assert_hidden(result.stdout)
-        self.assert_holdings_request()
+        self.assert_kite_get("/portfolio/holdings")
 
     def test_holdings_detailed_json_preserves_kite_values_and_explicit_nulls(self):
         self.save_session()
         sparse_holding = {**EXAMPLE_HOLDING, "collateral_type": None, "day_change_percentage": None, "mtf": None}
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING, sparse_holding]})
 
-        result = self.run_holdings("--details", "--json")
+        result = self.run_read_command("holdings", "--details", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -531,13 +509,13 @@ class AuthProcessTests(unittest.TestCase):
         self.assertIs(type(populated["authorisedQuantity"]), int)
         self.assertIs(type(populated["mtf"]["usedQuantity"]), int)
         self.assert_hidden(result.stdout)
-        self.assert_holdings_request()
+        self.assert_kite_get("/portfolio/holdings")
 
     def test_holdings_details_show_reported_values_with_the_summary(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
-        result = self.run_holdings("--details")
+        result = self.run_read_command("holdings", "--details")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -554,7 +532,7 @@ class AuthProcessTests(unittest.TestCase):
             "MTF value: 8401.50", "MTF initial margin: 0.00",
         ])
         self.assert_hidden(result.stdout)
-        self.assert_holdings_request()
+        self.assert_kite_get("/portfolio/holdings")
 
     def test_all_holdings_modes_report_an_empty_account(self):
         self.save_session()
@@ -562,13 +540,13 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_kite_response({"status": "success", "data": []})
 
-                result = self.run_holdings(*flags)
+                result = self.run_read_command("holdings", *flags)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 expected = b"[]\n" if "--json" in flags else b"No equity holdings found.\n"
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, b"")
-                self.assert_holdings_request()
+                self.assert_kite_get("/portfolio/holdings")
 
     def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
         (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
@@ -576,7 +554,7 @@ class AuthProcessTests(unittest.TestCase):
 
         for flags in HOLDINGS_MODES:
             with self.subTest(flags=flags):
-                result = self.run_holdings(*flags)
+                result = self.run_read_command("holdings", *flags)
 
                 self.assert_holdings_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
@@ -592,10 +570,10 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_kite_response(rejection, status=403)
 
-                result = self.run_holdings(*flags)
+                result = self.run_read_command("holdings", *flags)
 
                 self.assert_holdings_failure(result, b"unaru auth login")
-                self.assert_holdings_request()
+                self.assert_kite_get("/portfolio/holdings")
                 self.assert_saved_session()
 
     def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
@@ -610,11 +588,11 @@ class AuthProcessTests(unittest.TestCase):
                 with self.subTest(flags=flags, status=status):
                     self.set_kite_response(body, status=status)
 
-                    result = self.run_holdings(*flags)
+                    result = self.run_read_command("holdings", *flags)
 
                     self.assert_holdings_failure(result, b"Try again")
                     self.assertNotIn(b"unaru auth login", result.stderr)
-                    self.assert_holdings_request()
+                    self.assert_kite_get("/portfolio/holdings")
                     self.assert_saved_session()
 
     def test_pending_kite_response_excludes_other_auth_commands(self):
@@ -711,17 +689,6 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(logout.returncode, 0)
         self.assertEqual(logout.stdout, b"No Kite Session is saved.\n")
 
-    def run_orders(self, *flags):
-        return subprocess.run([self.executable, "orders", *flags], cwd=self.state,
-                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
-
-    def assert_orders_request(self):
-        self.assertEqual(self.kite_requests(), [{
-            "method": "GET",
-            "url": "https://api.kite.trade/orders",
-            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
-        }])
-
     def assert_orders_failure(self, result, diagnostic):
         self.assert_hidden(result.stderr)
         self.assertNotEqual(result.returncode, 0)
@@ -732,7 +699,7 @@ class AuthProcessTests(unittest.TestCase):
         self.save_session()
         self.set_kite_response({"status": "success", "data": ORDER_BOOK})
 
-        result = self.run_orders()
+        result = self.run_read_command("orders")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -745,14 +712,14 @@ class AuthProcessTests(unittest.TestCase):
             ["O-4", "2026-12-01 11:01:02", "INFY", "NSE", "BUY", "REVIEW In Progress", "12", "0"],
         ])
         self.assert_hidden(result.stdout)
-        self.assert_orders_request()
+        self.assert_kite_get("/orders")
         self.assert_saved_session()
 
     def test_orders_json_returns_the_eight_fields_in_kite_order(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": ORDER_BOOK})
 
-        result = self.run_orders("--json")
+        result = self.run_read_command("orders", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -778,7 +745,7 @@ class AuthProcessTests(unittest.TestCase):
             for field in ("quantity", "filledQuantity"):
                 self.assertIn(type(order[field]), (int, float))
         self.assert_hidden(result.stdout)
-        self.assert_orders_request()
+        self.assert_kite_get("/orders")
         self.assert_saved_session()
 
     def test_orders_reports_an_empty_order_book_in_both_modes(self):
@@ -787,15 +754,15 @@ class AuthProcessTests(unittest.TestCase):
             with self.subTest(flags=flags):
                 self.set_kite_response({"status": "success", "data": []})
 
-                result = self.run_orders(*flags)
+                result = self.run_read_command("orders", *flags)
 
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, expected)
                 self.assertEqual(result.stderr, b"")
-                self.assert_orders_request()
+                self.assert_kite_get("/orders")
 
     def test_orders_help_describes_the_command_and_json_flag(self):
-        result = self.run_orders("--help")
+        result = self.run_read_command("orders", "--help")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
@@ -807,7 +774,7 @@ class AuthProcessTests(unittest.TestCase):
         self.set_kite_response({"status": "success", "data": []})
         for flags in ORDERS_MODES:
             with self.subTest(flags=flags):
-                result = self.run_orders(*flags)
+                result = self.run_read_command("orders", *flags)
 
                 self.assert_orders_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
@@ -823,10 +790,10 @@ class AuthProcessTests(unittest.TestCase):
                     "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
                 }, status=403)
 
-                result = self.run_orders(*flags)
+                result = self.run_read_command("orders", *flags)
 
                 self.assert_orders_failure(result, b"unaru auth login")
-                self.assert_orders_request()
+                self.assert_kite_get("/orders")
                 self.assert_saved_session()
 
     def test_orders_sanitizes_other_kite_failures_and_keeps_the_session(self):
@@ -841,11 +808,11 @@ class AuthProcessTests(unittest.TestCase):
                 with self.subTest(flags=flags, status=status):
                     self.set_kite_response(body, status=status)
 
-                    result = self.run_orders(*flags)
+                    result = self.run_read_command("orders", *flags)
 
                     self.assert_orders_failure(result, b"Could not load Orders from Kite. Try again.")
                     self.assertNotIn(b"unaru auth login", result.stderr)
-                    self.assert_orders_request()
+                    self.assert_kite_get("/orders")
                     self.assert_saved_session()
 
 

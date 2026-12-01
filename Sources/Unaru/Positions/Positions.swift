@@ -18,27 +18,12 @@ struct Positions: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let store = AuthEnvironment.makeStore()
-        guard let accessToken = try store.loadAccessToken(),
-              let credentials = try store.loadCredentials()
-        else { throw AuthFailure("Signed out. Run unaru auth login to sign in.") }
-
-        let client = AuthEnvironment.makeKiteClient()
-        guard let positions = try await client.netPositions(
-            accessToken: accessToken,
-            apiKey: credentials.apiKey
-        ) else {
-            throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
+        let positions = try await readSavedSession { client, accessToken, apiKey in
+            try await client.netPositions(accessToken: accessToken, apiKey: apiKey)
         }
         let summaries = positions.map(PositionSummary.init)
         if json {
-            let data: Data
-            do {
-                data = try JSONEncoder().encode(summaries)
-            } catch {
-                throw AuthFailure("Could not format Net Positions as JSON.")
-            }
-            print(String(decoding: data, as: UTF8.self))
+            try ReadCommandOutput.printJSON(summaries, failureMessage: "Could not format Net Positions as JSON.")
         } else if summaries.isEmpty {
             print("No net positions found.")
         } else {
@@ -48,27 +33,15 @@ struct Positions: AsyncParsableCommand {
 
     private func printTable(_ positions: [PositionSummary]) {
         let header = ["Symbol", "Exchange", "Product", "Qty", "Avg Price", "Last Price", "P&L"]
-        let priceFormat = FloatingPointFormatStyle<Double>.number
-            .locale(Locale(identifier: "en_US_POSIX"))
-            .grouping(.never)
-            .precision(.fractionLength(2...))
-        let rows = [header] + positions.map { position in
+        let priceFormat = ReadCommandOutput.numberFormat(minimumFractionDigits: 2)
+        let rows = positions.map { position in
             [
                 position.tradingSymbol, position.exchange, position.product, String(position.quantity),
                 position.averagePrice.formatted(priceFormat), position.lastPrice.formatted(priceFormat),
                 position.pnl.formatted(priceFormat),
             ]
         }
-        let widths = header.indices.map { column in
-            rows.map { $0[column].count }.max() ?? 0
-        }
-        for row in rows {
-            let cells = row.enumerated().map { column, value in
-                let padding = String(repeating: " ", count: widths[column] - value.count)
-                return column < 3 ? value + padding : padding + value
-            }
-            print(cells.joined(separator: "  "))
-        }
+        ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 3)
     }
 }
 
