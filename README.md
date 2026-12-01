@@ -1,8 +1,8 @@
 # unaru
 
-Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later,
-Swift 6.0 or later to build, and an interactive terminal and browser on the same
-Mac.
+Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later and
+Swift 6.0 or later to build. Sign in with a browser on the Mac or use SSH port
+forwarding to sign in from another device.
 
 ## Build from source
 
@@ -50,6 +50,28 @@ to the terminal to see your Zerodha user ID. Press Control-C to cancel. If port
 exact Redirect URL, you can start with login and enter credentials when prompted.
 With a saved session, login checks it with Kite first and reuses it if active.
 
+### Sign in over SSH
+
+On the device where you will open the browser, connect to the Mac with an SSH
+server that permits local port forwarding. Replace `user@mac-host` with your SSH
+destination. A Tailscale hostname also works.
+
+```sh
+ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 user@mac-host
+```
+
+From the checkout on the Mac, run this in the SSH session and leave it open.
+
+```sh
+.build/release/unaru auth login --no-browser
+```
+
+Open the printed sign-in link in the browser on the device that started the
+tunnel. Kite uses the registered `http://127.0.0.1:8765/kite/callback` redirect,
+and the tunnel sends the callback to Unaru on the Mac. If Unaru already has an
+active Kite Session, it reports that you are signed in and skips the link.
+Keep the printed link and browser callback URL private.
+
 ## Check status and sign out
 
 ```sh
@@ -66,6 +88,54 @@ Logout revokes the Kite Session and clears the access token. It also clears an
 already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
+
+## View Equity Holdings
+
+```sh
+.build/release/unaru holdings
+.build/release/unaru holdings --json
+.build/release/unaru holdings --details
+.build/release/unaru holdings --details --json
+```
+
+Each command uses your saved Kite Session to fetch your Equity Holdings. The
+default output is a table. With `--json`, stdout contains a JSON array with
+exactly these seven fields per Equity Holding.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `tradingSymbol` | String | Trading symbol reported by Kite |
+| `exchange` | String | Exchange reported by Kite |
+| `quantity` | Integer number | Quantity reported by Kite |
+| `t1Quantity` | Integer number | Quantity awaiting settlement |
+| `averagePrice` | Number | Average buy price |
+| `lastPrice` | Number | Last traded price |
+| `pnl` | Number | Profit or loss reported by Kite |
+
+All seven fields are present and non-null. Use `--details` to see the summary
+and additional Kite fields for each holding in the terminal. Combine
+`--details` with `--json` to add these fields to each JSON array element.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `isin` | String | International Securities Identification Number |
+| `dayChange` | Number or null | Daily price change in currency units |
+| `dayChangePercentage` | Number or null | Daily price change in percentage points |
+| `collateralQuantity` | Integer number | Quantity used as collateral |
+| `collateralType` | String or null | Type of collateral |
+| `authorisedQuantity` | Integer number | Quantity authorised for sale |
+| `authorisedDate` | String or null | Sale authorisation timestamp as supplied by Kite |
+| `authorisation` | Object or null | Transfer types mapping to objects keyed by Kite timestamp, with integer authorised quantities as values |
+| `mtf` | Object or null | Margin Trading Facility details |
+
+When present, `mtf` has five numeric fields. The `quantity` and `usedQuantity`
+fields are integers. The `averagePrice`, `value`, and `initialMargin` fields are
+numbers. All detailed fields are present in detailed JSON. An unavailable
+optional field is `null`, and a reported zero stays numeric.
+
+An empty account exits successfully and prints `[]` in either JSON mode or
+`No equity holdings found.` in either terminal mode. On failure, the command
+exits nonzero, leaves stdout empty, and writes a sanitized diagnostic to stderr.
 
 ## Check and format Swift code before committing
 

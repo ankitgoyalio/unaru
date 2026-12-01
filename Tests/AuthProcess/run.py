@@ -1,4 +1,4 @@
-"""Build and exercise the Auth CLI with disposable store, Kite, and browser fixtures.
+"""Build and exercise the CLI with disposable Auth, Kite, and browser fixtures.
 
 Run with python3 Tests/AuthProcess/run.py on macOS, separately from swift test
 because both suites use the registered callback port.
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -25,6 +26,25 @@ BUSY = b"Another Unaru auth command is running."
 API_KEY = b"disposable-api-key"
 API_SECRET = b"disposable-api-secret"
 ACCESS_TOKEN = b"disposable-access-token"
+APPLICATION_CREDENTIALS = {"apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode()}
+HOLDINGS_MODES = ((), ("--json",), ("--details",), ("--details", "--json"))
+EXAMPLE_HOLDING = {
+    "tradingsymbol": "INFY", "exchange": "NSE", "instrument_token": 408065,
+    "isin": "INE009A01021", "product": "CNC", "price": 0, "quantity": 12,
+    "used_quantity": 0, "t1_quantity": 3, "realised_quantity": 12,
+    "authorised_quantity": 0, "opening_quantity": 12,
+    "collateral_quantity": 0, "discrepancy": False, "average_price": 1456.2345,
+    "last_price": 1485.50, "close_price": 1475.00, "pnl": -16.75,
+}
+DETAILED_HOLDING = {
+    **EXAMPLE_HOLDING, "used_quantity": 2, "short_quantity": 0, "discrepancy": True,
+    "day_change": 0, "day_change_percentage": -1.25, "collateral_quantity": 4,
+    "collateral_type": "pledged", "authorised_quantity": 5,
+    "authorised_date": "2025-01-17 00:00:00",
+    "authorisation": {"debit": {"2025-01-17 00:00:00": 5, "2025-01-16 00:00:00": 0}},
+    "mtf": {"quantity": 6, "used_quantity": 1, "average_price": 1400.25,
+            "value": 8401.50, "initial_margin": 0},
+}
 
 
 def read_chunk(fd, deadline):
@@ -76,6 +96,49 @@ class AuthProcessTests(unittest.TestCase):
     def command(self, name):
         return [self.executable, "auth", name]
 
+    def save_session(self):
+        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        (self.state / "access-token").write_bytes(ACCESS_TOKEN)
+
+    def set_kite_response(self, body, status=200):
+        (self.state / "kite-response.json").write_text(json.dumps({
+            "status": status, "body": json.dumps(body),
+        }))
+        (self.state / "kite-requests.jsonl").write_text("")
+
+    def kite_requests(self):
+        return [
+            json.loads(line)
+            for line in (self.state / "kite-requests.jsonl").read_text().splitlines()
+        ]
+
+    def run_holdings(self, *flags):
+        return subprocess.run([self.executable, "holdings", *flags], cwd=self.state,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    def assert_holdings_request(self):
+        self.assertEqual(self.kite_requests(), [{
+            "method": "GET",
+            "url": "https://api.kite.trade/portfolio/holdings",
+            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }])
+
+    def assert_holdings_failure(self, result, diagnostic):
+        self.assert_hidden(result.stdout + result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(diagnostic, result.stderr)
+
+    def assert_holdings_table(self, header, row):
+        self.assertEqual(re.split(r" {2,}", header), [
+            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
+        ])
+        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+
+    def assert_saved_session(self):
+        self.assertEqual((self.state / "access-token").read_bytes(), ACCESS_TOKEN)
+        self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
+
     def run_auth(self, name, stdin=subprocess.DEVNULL):
         # Prevent the setup wizard from finding a real browser opener.
         return subprocess.run(self.command(name), cwd=self.state, stdin=stdin,
@@ -85,13 +148,162 @@ class AuthProcessTests(unittest.TestCase):
         for credential in (API_KEY, API_SECRET, ACCESS_TOKEN):
             self.assertTrue(credential not in output, "A disposable credential appeared in output")
 
+    def test_holdings_displays_kite_values_with_an_authenticated_request(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
+
+        result = self.run_holdings()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        header, row = result.stdout.decode().splitlines()
+        self.assert_holdings_table(header, row)
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
+    def test_holdings_json_returns_the_seven_summary_fields(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
+
+        result = self.run_holdings("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary, [{
+            "tradingSymbol": "INFY",
+            "exchange": "NSE",
+            "quantity": 12,
+            "t1Quantity": 3,
+            "averagePrice": 1456.2345,
+            "lastPrice": 1485.50,
+            "pnl": -16.75,
+        }])
+        self.assertIs(type(summary[0]["quantity"]), int)
+        self.assertIs(type(summary[0]["t1Quantity"]), int)
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
+    def test_holdings_detailed_json_preserves_kite_values_and_explicit_nulls(self):
+        self.save_session()
+        sparse_holding = {**EXAMPLE_HOLDING, "collateral_type": None, "day_change_percentage": None, "mtf": None}
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING, sparse_holding]})
+
+        result = self.run_holdings("--details", "--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        populated, unavailable = json.loads(result.stdout)
+        self.assertEqual(populated, {
+            "tradingSymbol": "INFY", "exchange": "NSE", "quantity": 12, "t1Quantity": 3,
+            "averagePrice": 1456.2345, "lastPrice": 1485.50, "pnl": -16.75,
+            "isin": "INE009A01021",
+            "dayChange": 0, "dayChangePercentage": -1.25,
+            "collateralQuantity": 4, "collateralType": "pledged",
+            "authorisedQuantity": 5, "authorisedDate": "2025-01-17 00:00:00",
+            "authorisation": {"debit": {"2025-01-17 00:00:00": 5, "2025-01-16 00:00:00": 0}},
+            "mtf": {"quantity": 6, "usedQuantity": 1, "averagePrice": 1400.25,
+                    "value": 8401.50, "initialMargin": 0},
+        })
+        self.assertEqual(unavailable, {
+            **populated,
+            "dayChange": None, "dayChangePercentage": None, "collateralQuantity": 0,
+            "collateralType": None, "authorisedQuantity": 0, "authorisedDate": None,
+            "authorisation": None, "mtf": None,
+        })
+        self.assertIs(type(populated["authorisedQuantity"]), int)
+        self.assertIs(type(populated["mtf"]["usedQuantity"]), int)
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
+    def test_holdings_details_show_reported_values_with_the_summary(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
+
+        result = self.run_holdings("--details")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        header, row, *details = result.stdout.decode().splitlines()
+        self.assert_holdings_table(header, row)
+        detail_lines = [entry.strip() for entry in details]
+        self.assertCountEqual(detail_lines, [
+            "ISIN: INE009A01021",
+            "Day change: 0.00", "Day change percentage: -1.25%",
+            "Collateral quantity: 4", "Collateral type: pledged",
+            "Authorised quantity: 5", "Authorised date: 2025-01-17 00:00:00",
+            "debit (2025-01-16 00:00:00): 0", "debit (2025-01-17 00:00:00): 5",
+            "MTF quantity: 6", "MTF used quantity: 1", "MTF average price: 1400.25",
+            "MTF value: 8401.50", "MTF initial margin: 0.00",
+        ])
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
+    def test_all_holdings_modes_report_an_empty_account(self):
+        self.save_session()
+        for flags in HOLDINGS_MODES:
+            with self.subTest(flags=flags):
+                self.set_kite_response({"status": "success", "data": []})
+
+                result = self.run_holdings(*flags)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = b"[]\n" if "--json" in flags else b"No equity holdings found.\n"
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, b"")
+                self.assert_holdings_request()
+
+    def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
+        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.set_kite_response({"status": "success", "data": []})
+
+        for flags in HOLDINGS_MODES:
+            with self.subTest(flags=flags):
+                result = self.run_holdings(*flags)
+
+                self.assert_holdings_failure(result, b"unaru auth login")
+                self.assertEqual(self.kite_requests(), [])
+
+    def test_holdings_directs_sign_in_for_a_rejected_kite_session_and_preserves_it(self):
+        self.save_session()
+        rejection = {
+            "status": "error",
+            "error_type": "TokenException",
+            "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }
+        for flags in HOLDINGS_MODES:
+            with self.subTest(flags=flags):
+                self.set_kite_response(rejection, status=403)
+
+                result = self.run_holdings(*flags)
+
+                self.assert_holdings_failure(result, b"unaru auth login")
+                self.assert_holdings_request()
+                self.assert_saved_session()
+
+    def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
+        self.save_session()
+        outage = {
+            "status": "error",
+            "error_type": "NetworkException",
+            "message": f"Unavailable for {API_SECRET.decode()}",
+        }
+        for status, body in ((503, outage), (403, {"message": "Forbidden"})):
+            for flags in HOLDINGS_MODES:
+                with self.subTest(flags=flags, status=status):
+                    self.set_kite_response(body, status=status)
+
+                    result = self.run_holdings(*flags)
+
+                    self.assert_holdings_failure(result, b"Try again")
+                    self.assertNotIn(b"unaru auth login", result.stderr)
+                    self.assert_holdings_request()
+                    self.assert_saved_session()
+
     def test_pending_kite_response_excludes_other_auth_commands(self):
         for command in ("status", "logout"):
             with self.subTest(command=command):
-                (self.state / "credentials.json").write_text(json.dumps({
-                    "apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode(),
-                }))
-                (self.state / "access-token").write_bytes(ACCESS_TOKEN)
+                self.save_session()
                 with subprocess.Popen(self.command(command), cwd=self.state, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as pending:
                     try:

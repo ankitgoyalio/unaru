@@ -17,9 +17,26 @@ struct KiteSessionClient {
         self.session = session
     }
 
+    private func authenticatedClient(accessToken: String, apiKey: String) -> KiteConnectClient {
+        KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+    }
+
+    /// A nil result means Kite definitively rejected the access token.
+    func holdings(accessToken: String, apiKey: String) async throws -> [Holding]? {
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+        do {
+            return try await client.holdings()
+        } catch let KiteError.service(error) where error.isSessionExpired {
+            return nil
+        } catch {
+            try Task.checkCancellation()
+            throw AuthFailure("Could not load Equity Holdings from Kite. Try again.")
+        }
+    }
+
     /// A nil result means Kite definitively rejected the access token.
     func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
-        let client = KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
         let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
         let profile: UserProfile
         do {
@@ -36,7 +53,7 @@ struct KiteSessionClient {
     }
 
     func revoke(accessToken: String, apiKey: String) async throws {
-        let client = KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
         let unconfirmed = AuthFailure("Kite could not confirm logout. Run unaru auth logout to retry.")
         let revoked: Bool
         do {

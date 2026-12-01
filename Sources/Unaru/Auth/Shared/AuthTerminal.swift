@@ -39,6 +39,7 @@ struct InteractiveAuthTerminal: AuthTerminal {
 
     func write(_ message: String) {
         print(message)
+        fflush(nil)
     }
 
     private func readCredential(_ prompt: String) throws -> String {
