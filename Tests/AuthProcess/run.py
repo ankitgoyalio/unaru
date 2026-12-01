@@ -1,9 +1,10 @@
-"""Build and exercise the CLI with disposable Auth, Kite, and browser fixtures.
+"""Build and exercise the CLI with disposable Auth and Kite fixtures.
 
 Run with python3 Tests/AuthProcess/run.py on macOS, separately from swift test
 because both suites use the registered callback port.
 """
 
+from contextlib import contextmanager
 import errno
 import json
 import os
@@ -14,11 +15,14 @@ import select
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import tempfile
 import termios
 import time
 import unittest
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 TIMEOUT = 5
@@ -26,7 +30,10 @@ BUSY = b"Another Unaru auth command is running."
 API_KEY = b"disposable-api-key"
 API_SECRET = b"disposable-api-secret"
 ACCESS_TOKEN = b"disposable-access-token"
-APPLICATION_CREDENTIALS = {"apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode()}
+REQUEST_TOKEN = b"disposable-request-token"
+PASTE_PROMPT = b"paste its full URL here and press Return"
+CALLBACK = "http://127.0.0.1:8765/kite/callback"
+APPLICATION_CREDENTIALS = b"KITE_API_KEY=" + API_KEY + b"\nKITE_API_SECRET=" + API_SECRET + b"\n"
 EXAMPLE_ORDER = {
     "order_id": "O-3", "placed_by": "AB1234", "status": "OPEN",
     "order_timestamp": "2026-12-01 10:32:11", "exchange_timestamp": "2026-12-01 10:32:12",
@@ -114,13 +121,22 @@ class AuthProcessTests(unittest.TestCase):
         state = tempfile.TemporaryDirectory()
         self.addCleanup(state.cleanup)
         self.state = Path(state.name)
+        self.auth_directory = self.state / ".unaru"
+        self.credentials_path = self.auth_directory / ".env"
+        self.token_path = self.auth_directory / "access-token"
 
     def command(self, name):
         return [self.executable, "auth", name]
 
+    def save_credentials(self, contents=APPLICATION_CREDENTIALS):
+        self.auth_directory.mkdir(mode=0o700, exist_ok=True)
+        self.credentials_path.write_bytes(contents)
+        self.credentials_path.chmod(0o600)
+
     def save_session(self):
-        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
-        (self.state / "access-token").write_bytes(ACCESS_TOKEN)
+        self.save_credentials()
+        self.token_path.write_bytes(ACCESS_TOKEN)
+        self.token_path.chmod(0o600)
 
     def set_kite_response(self, body, status=200):
         (self.state / "kite-response.json").write_text(json.dumps({
@@ -158,8 +174,11 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
 
     def assert_saved_session(self):
-        self.assertEqual((self.state / "access-token").read_bytes(), ACCESS_TOKEN)
-        self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
+        self.assertEqual(self.token_path.read_bytes(), ACCESS_TOKEN)
+        self.assertEqual(self.credentials_path.read_bytes(), APPLICATION_CREDENTIALS)
+        self.assertEqual(stat.S_IMODE(self.auth_directory.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.credentials_path.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.token_path.stat().st_mode), 0o600)
 
     def run_auth(self, name, stdin=subprocess.DEVNULL):
         # Prevent the setup wizard from finding a real browser opener.
@@ -261,8 +280,8 @@ class AuthProcessTests(unittest.TestCase):
         self.assertIn(b"--json", result.stdout)
 
     def test_positions_prompts_sign_in_without_making_a_request_when_signed_out(self):
-        credentials = self.state / "credentials.json"
-        credentials.write_text(json.dumps(APPLICATION_CREDENTIALS))
+        credentials = self.credentials_path
+        self.save_credentials()
         self.set_position_views()
 
         for flags in ((), ("--json",)):
@@ -274,8 +293,8 @@ class AuthProcessTests(unittest.TestCase):
                 self.assertIn(b"unaru auth login", result.stderr)
                 self.assert_hidden(result.stderr)
                 self.assertEqual(self.kite_requests(), [])
-                self.assertFalse((self.state / "access-token").exists())
-                self.assertEqual(json.loads(credentials.read_text()), APPLICATION_CREDENTIALS)
+                self.assertFalse(self.token_path.exists())
+                self.assertEqual(credentials.read_bytes(), APPLICATION_CREDENTIALS)
 
     def test_positions_sanitizes_kite_failures_and_preserves_the_session(self):
         self.save_session()
@@ -400,8 +419,8 @@ class AuthProcessTests(unittest.TestCase):
         self.assertIn(diagnostic, result.stderr)
 
     def test_funds_prompts_sign_in_without_making_a_request_when_signed_out(self):
-        credentials_file = self.state / "credentials.json"
-        credentials_file.write_text(json.dumps(APPLICATION_CREDENTIALS))
+        credentials_file = self.credentials_path
+        self.save_credentials()
         self.set_funds_response(include_commodity=False)
 
         for flags in ((), ("--json",)):
@@ -410,8 +429,8 @@ class AuthProcessTests(unittest.TestCase):
 
                 self.assert_funds_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
-                self.assertFalse((self.state / "access-token").exists())
-                self.assertEqual(json.loads(credentials_file.read_text()), APPLICATION_CREDENTIALS)
+                self.assertFalse(self.token_path.exists())
+                self.assertEqual(credentials_file.read_bytes(), APPLICATION_CREDENTIALS)
 
     def test_funds_directs_sign_in_for_a_rejected_kite_session_and_preserves_it(self):
         self.save_session()
@@ -549,7 +568,7 @@ class AuthProcessTests(unittest.TestCase):
                 self.assert_kite_get("/portfolio/holdings")
 
     def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
-        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.save_credentials()
         self.set_kite_response({"status": "success", "data": []})
 
         for flags in HOLDINGS_MODES:
@@ -650,8 +669,8 @@ class AuthProcessTests(unittest.TestCase):
             read_until(terminal, b"Kite Connect API secret: ", output)
             self.assertFalse(termios.tcgetattr(terminal)[3] & termios.ECHO)
             os.write(terminal, API_SECRET + b"\n")
-            read_until(terminal, b"Complete sign-in in your browser. Press Control-C to cancel.", output)
-            self.assertTrue(termios.tcgetattr(terminal)[3] & termios.ECHO)
+            read_until(terminal, PASTE_PROMPT, output)
+            self.assertFalse(termios.tcgetattr(terminal)[3] & termios.ECHO)
             self.assert_busy(self.run_auth("status"))
             os.write(terminal, b"\x03")
             deadline = time.monotonic() + TIMEOUT
@@ -659,6 +678,7 @@ class AuthProcessTests(unittest.TestCase):
                 output.extend(chunk)
             _, status = os.waitpid(pid, 0)
             reaped = True
+            self.assertTrue(termios.tcgetattr(terminal)[3] & termios.ECHO)
         finally:
             os.close(terminal)
             if not reaped:
@@ -668,8 +688,12 @@ class AuthProcessTests(unittest.TestCase):
                     pass
                 os.waitpid(pid, 0)
 
-        self.assert_hidden(output)
-        self.assertEqual(os.waitstatus_to_exitcode(status), -signal.SIGINT)
+        self.assert_login_output_private(output)
+        self.assertIn(b"Kite sign-in was cancelled.", output)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 1)
+        self.assertEqual(self.credentials_path.read_bytes(), APPLICATION_CREDENTIALS)
+        self.assertEqual(stat.S_IMODE(self.auth_directory.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.credentials_path.stat().st_mode), 0o600)
 
         # An unrelated listener still gets the port-specific error on retry.
         with socket.socket() as listener:
@@ -688,6 +712,229 @@ class AuthProcessTests(unittest.TestCase):
         logout = self.run_auth("logout")
         self.assertEqual(logout.returncode, 0)
         self.assertEqual(logout.stdout, b"No Kite Session is saved.\n")
+
+    def assert_login_output_private(self, output):
+        # The sign-in URL includes Kite's public API key by design.
+        remainder = b"\n".join(line for line in output.splitlines()
+                               if not line.startswith(b"https://kite.zerodha.com/connect/login?"))
+        self.assert_hidden(remainder)
+        self.assertNotIn(REQUEST_TOKEN, output)
+
+    def set_login_response(self):
+        self.save_credentials()
+        self.token_path.unlink(missing_ok=True)
+        self.set_kite_response({"status": "success", "data": {
+            "user_id": "AB1234", "user_name": "Test User", "user_shortname": "Test",
+            "email": "test@example.com", "user_type": "individual", "broker": "ZERODHA",
+            "exchanges": [], "products": [], "order_types": [],
+            "api_key": API_KEY.decode(), "access_token": ACCESS_TOKEN.decode(),
+            "public_token": "test-public", "login_time": "2026-12-01 12:00:00",
+            "meta": {"demat_consent": ""},
+        }})
+
+    @contextmanager
+    def interactive_login(self):
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.chdir(self.state)
+            os.execv(self.executable, self.command("login"))
+        try:
+            yield pid, terminal, bytearray()
+        finally:
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == 0:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+            except ChildProcessError:
+                pass
+            finally:
+                os.close(terminal)
+
+    def callback_url(self, output):
+        link = next(line.decode() for line in output.splitlines()
+                    if line.startswith(b"https://kite.zerodha.com/connect/login?"))
+        state_param, = parse_qs(urlsplit(link).query)["redirect_params"]
+        state, = parse_qs(state_param)["state"]
+        return f"{CALLBACK}?request_token={REQUEST_TOKEN.decode()}&status=success&state={state}"
+
+    def finish_interactive_login(self, pid, terminal, output, success=True):
+        deadline = time.monotonic() + TIMEOUT
+        while chunk := read_chunk(terminal, deadline):
+            output.extend(chunk)
+        _, status = os.waitpid(pid, 0)
+        self.assertEqual(os.waitstatus_to_exitcode(status), 0 if success else 1)
+        self.assert_login_output_private(output)
+        if success:
+            self.assert_completed_login(output)
+
+    def assert_completed_login(self, output):
+        self.assertIn(b"Signed in as AB1234.", output)
+        self.assertEqual(self.kite_requests(), [{
+            "method": "POST",
+            "url": "https://api.kite.trade/session/token",
+        }])
+        self.assert_saved_session()
+
+    def test_login_rejects_invalid_and_stale_pastes_then_accepts_a_valid_callback(self):
+        self.set_login_response()
+        with self.interactive_login() as (pid, terminal, output):
+            read_until(terminal, PASTE_PROMPT, output)
+            self.assertFalse(termios.tcgetattr(terminal)[3] & termios.ECHO)
+            callback = self.callback_url(output)
+            for invalid in (
+                callback.replace("127.0.0.1", "localhost"),
+                callback + "&state=duplicate",
+                callback.replace("state=", "state=old-"),
+                "https://kite.zerodha.com/connect/login?v=3",
+            ):
+                start = len(output)
+                os.write(terminal, invalid.encode() + b"\n")
+                next_output = bytearray()
+                read_until(terminal, b"That URL does not match this sign-in attempt.", next_output)
+                output.extend(next_output)
+                self.assertEqual(self.kite_requests(), [])
+                self.assertNotIn(invalid.encode(), output[start:])
+            # Exceed the macOS canonical input limit with a valid extra parameter.
+            os.write(terminal, callback.encode() + b"&extra=" + b"a" * 1800 + b"\n")
+            self.finish_interactive_login(pid, terminal, output)
+
+    def test_login_accepts_loopback_with_a_hidden_prompt_open_or_after_terminal_eof(self):
+        for close_input in (False, True):
+            with self.subTest(close_input=close_input):
+                self.set_login_response()
+                with self.interactive_login() as (pid, terminal, output):
+                    read_until(terminal, PASTE_PROMPT, output)
+                    if close_input:
+                        os.write(terminal, b"\x04")
+                        read_until(terminal, b"Waiting for the browser callback", output)
+                    with urlopen(self.callback_url(output), timeout=TIMEOUT) as response:
+                        self.assertEqual(response.status, 200)
+                    self.finish_interactive_login(pid, terminal, output)
+
+    def test_login_falls_back_to_hidden_paste_when_the_port_is_busy(self):
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 8765))
+            listener.listen()
+            for close_input in (False, True):
+                with self.subTest(close_input=close_input):
+                    self.set_login_response()
+                    with self.interactive_login() as (pid, terminal, output):
+                        read_until(terminal, PASTE_PROMPT, output)
+                        self.assertIn(b"Open the link on another device", output)
+                        self.assertFalse(termios.tcgetattr(terminal)[3] & termios.ECHO)
+                        if close_input:
+                            os.write(terminal, b"\x04")
+                        else:
+                            os.write(terminal, self.callback_url(output).encode() + b"\n")
+                        self.finish_interactive_login(pid, terminal, output, success=not close_input)
+                        if close_input:
+                            self.assertIn(b"Retry from an interactive terminal or free port 8765", output)
+                            self.assertEqual(self.kite_requests(), [])
+
+    def test_login_accepts_loopback_with_redirected_stdin(self):
+        self.set_login_response()
+        with subprocess.Popen(self.command("login"), cwd=self.state, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as login:
+            try:
+                output = bytearray()
+                read_until(login.stdout.fileno(), b"https://kite.zerodha.com/connect/login?", output)
+                while not output.endswith(b"\n"):
+                    output.extend(read_chunk(login.stdout.fileno(), time.monotonic() + TIMEOUT))
+                with urlopen(self.callback_url(output), timeout=TIMEOUT) as response:
+                    self.assertEqual(response.status, 200)
+                stdout, stderr = login.communicate(timeout=TIMEOUT)
+            finally:
+                if login.poll() is None:
+                    login.kill()
+            output.extend(stdout)
+            self.assertEqual(login.returncode, 0, stderr)
+            self.assertEqual(stderr, b"")
+            self.assert_login_output_private(output)
+            self.assertNotIn(PASTE_PROMPT, output)
+            self.assert_completed_login(output)
+
+    def test_login_requires_a_fresh_attempt_after_the_exchange_fails(self):
+        self.set_login_response()
+        self.set_kite_response({
+            "status": "error", "error_type": "TokenException", "message": REQUEST_TOKEN.decode(),
+        }, status=403)
+        with self.interactive_login() as (pid, terminal, output):
+            read_until(terminal, PASTE_PROMPT, output)
+            os.write(terminal, self.callback_url(output).encode() + b"\n")
+            self.finish_interactive_login(pid, terminal, output, success=False)
+            self.assertIn(b"Run unaru auth login to try again.", output)
+            self.assertEqual(self.kite_requests(), [{
+                "method": "POST",
+                "url": "https://api.kite.trade/session/token",
+            }])
+            self.assertFalse(self.token_path.exists())
+
+    def test_login_rejects_the_removed_no_browser_option(self):
+        result = subprocess.run([*self.command("login"), "--no-browser"], cwd=self.state,
+                                stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Unknown option '--no-browser'", result.stderr)
+        self.assertEqual(result.stdout, b"")
+
+    def test_auth_loads_literal_env_values_with_blank_lines_and_comments(self):
+        self.save_session()
+        self.save_credentials(b"# Kite Connect\r\n\r\n  " + APPLICATION_CREDENTIALS.replace(b"\n", b"\r\n"))
+        self.set_kite_response({"status": "success", "data": []})
+
+        result = self.run_read_command("orders", "--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"[]\n")
+        self.assert_kite_get("/orders")
+
+    def test_auth_rejects_malformed_or_exposed_credentials(self):
+        for reason in ("duplicate", "exposed", "acl", "symlink"):
+            with self.subTest(reason=reason):
+                self.save_session()
+                self.set_kite_response({"status": "success", "data": []})
+                if reason == "duplicate":
+                    self.save_credentials(APPLICATION_CREDENTIALS + b"KITE_API_SECRET=" + API_SECRET + b"\n")
+                    expected = b"Invalid Unaru .env"
+                else:
+                    if reason == "exposed":
+                        self.credentials_path.chmod(0o644)
+                    elif reason == "acl":
+                        subprocess.run(["/bin/chmod", "+a", "everyone allow read", self.credentials_path], check=True)
+                    else:
+                        target = self.auth_directory / "target"
+                        self.credentials_path.rename(target)
+                        self.credentials_path.symlink_to(target)
+                    expected = b"Use a regular file owned by you with permissions 600"
+
+                try:
+                    result = self.run_read_command("orders", "--json")
+                finally:
+                    if reason == "acl":
+                        subprocess.run(["/bin/chmod", "-N", self.credentials_path], check=True)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(expected, result.stderr)
+                self.assert_hidden(result.stderr)
+                self.assertEqual(self.kite_requests(), [])
+
+    def test_auth_rejects_an_exposed_state_directory_or_session_file(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": []})
+        for path, mode in ((self.auth_directory, 0o755), (self.token_path, 0o644)):
+            with self.subTest(path=path.name):
+                old_mode = stat.S_IMODE(path.stat().st_mode)
+                path.chmod(mode)
+                try:
+                    result = self.run_read_command("orders", "--json")
+                finally:
+                    path.chmod(old_mode)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"owned by you with permissions", result.stderr)
+                self.assert_hidden(result.stderr)
+                self.assertEqual(self.kite_requests(), [])
 
     def assert_orders_failure(self, result, diagnostic):
         self.assert_hidden(result.stderr)
@@ -770,7 +1017,7 @@ class AuthProcessTests(unittest.TestCase):
         self.assertIn(b"--json", result.stdout)
 
     def test_orders_prompts_sign_in_without_a_kite_session(self):
-        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.save_credentials()
         self.set_kite_response({"status": "success", "data": []})
         for flags in ORDERS_MODES:
             with self.subTest(flags=flags):
@@ -778,8 +1025,8 @@ class AuthProcessTests(unittest.TestCase):
 
                 self.assert_orders_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
-                self.assertFalse((self.state / "access-token").exists())
-                self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
+                self.assertFalse(self.token_path.exists())
+                self.assertEqual(self.credentials_path.read_bytes(), APPLICATION_CREDENTIALS)
 
     def test_orders_prompts_sign_in_when_kite_rejects_the_session(self):
         self.save_session()

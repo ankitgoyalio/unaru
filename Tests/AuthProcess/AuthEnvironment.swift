@@ -21,51 +21,13 @@ enum AuthEnvironment {
     }
 
     static func makeStore() -> any AuthStore {
-        FileAuthStore(directory: directory)
+        FileAuthStore(directory: directory.appendingPathComponent(".unaru", isDirectory: true))
     }
 
     static func makeKiteClient() -> KiteSessionClient {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [KiteFixture.self]
         return KiteSessionClient(session: URLSession(configuration: config))
-    }
-
-    static func openBrowser(_: URL) -> Bool {
-        true
-    }
-}
-
-private struct FileAuthStore: AuthStore {
-    let directory: URL
-
-    private var credentialsFile: URL {
-        directory.appendingPathComponent("credentials.json")
-    }
-
-    private var tokenFile: URL {
-        directory.appendingPathComponent("access-token")
-    }
-
-    func loadCredentials() throws -> ApplicationCredentials? {
-        guard FileManager.default.fileExists(atPath: credentialsFile.path) else { return nil }
-        return try JSONDecoder().decode(ApplicationCredentials.self, from: Data(contentsOf: credentialsFile))
-    }
-
-    func saveCredentials(_ credentials: ApplicationCredentials) throws {
-        try JSONEncoder().encode(credentials).write(to: credentialsFile, options: .atomic)
-    }
-
-    func loadAccessToken() throws -> String? {
-        guard FileManager.default.fileExists(atPath: tokenFile.path) else { return nil }
-        return try String(contentsOf: tokenFile, encoding: .utf8)
-    }
-
-    func saveAccessToken(_ accessToken: String) throws {
-        try Data(accessToken.utf8).write(to: tokenFile, options: .atomic)
-    }
-
-    func clearAccessToken() throws {
-        try FileManager.default.removeItem(at: tokenFile)
     }
 }
 

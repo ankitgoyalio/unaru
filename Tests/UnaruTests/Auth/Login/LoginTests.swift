@@ -16,30 +16,6 @@ import Testing
 struct LoginTests {
     @Test func loginExchangesMatchingCallbackAndSavesSession() async throws {
         let store = MemoryAuthStore()
-        let terminal = TestTerminal()
-        let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [KiteExchangeStub.self]
-
-        try await command.run(
-            store: store,
-            terminal: terminal,
-            kite: KiteSessionClient(session: URLSession(configuration: configuration)),
-            openBrowser: { url in
-                try completeSignIn(using: url)
-                return true
-            },
-            timeout: .seconds(2)
-        )
-
-        #expect(try store.loadCredentials() == ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret"))
-        #expect(try store.loadAccessToken() == "test-access")
-        #expect(terminal.output == ["Complete sign-in in your browser. Press Control-C to cancel.", "Signed in as AB1234."])
-    }
-
-    @Test func noBrowserLoginPrintsLinkAndSavesKiteSession() async throws {
-        let command = try #require(try Unaru.parseAsRoot(["auth", "login", "--no-browser"]) as? Auth.Login)
-        let store = MemoryAuthStore()
         let terminal = TestTerminal { line in
             guard let url = URL(string: line), url.scheme == "https" else { return }
             do {
@@ -48,6 +24,7 @@ struct LoginTests {
                 Issue.record(error)
             }
         }
+        let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [KiteExchangeStub.self]
 
@@ -55,20 +32,17 @@ struct LoginTests {
             store: store,
             terminal: terminal,
             kite: KiteSessionClient(session: URLSession(configuration: configuration)),
-            openBrowser: { _ in
-                Issue.record("Manual sign-in must skip the browser launcher.")
-                return false
-            },
             timeout: .seconds(2)
         )
 
+        #expect(try store.loadCredentials() == ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret"))
+        #expect(try store.loadAccessToken() == "test-access")
         #expect(terminal.output.count == 3)
         #expect(terminal.output.last == "Signed in as AB1234.")
         #expect(!terminal.output.contains { $0.contains("test-secret") || $0.contains("test-access") })
-        #expect(try store.loadAccessToken() == "test-access")
     }
 
-    @Test func occupiedPortStopsLoginBeforeOpeningBrowser() async throws {
+    @Test func occupiedPortWithoutTerminalStopsLoginBeforePrintingLink() async throws {
         let listener = try KiteCallbackListener()
         defer { listener.close() }
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -79,14 +53,11 @@ struct LoginTests {
             try await command.run(
                 store: store,
                 terminal: terminal,
-                kite: rejectKiteRequests(),
-                openBrowser: { _ in
-                    Issue.record("A busy port must prevent browser navigation.")
-                    return false
-                }
+                kite: rejectKiteRequests()
             )
         }
 
+        #expect(terminal.output.isEmpty)
         #expect(try store.loadAccessToken() == nil)
     }
 
@@ -96,11 +67,9 @@ struct LoginTests {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [KiteExchangeStub.self]
 
-        try await command.run(
-            store: store,
-            terminal: TestTerminal(),
-            kite: KiteSessionClient(session: URLSession(configuration: configuration)),
-            openBrowser: { url in
+        let terminal = TestTerminal { line in
+            guard let url = URL(string: line), url.scheme == "https" else { return }
+            do {
                 let state = try loginState(in: url)
                 Task {
                     do {
@@ -112,8 +81,14 @@ struct LoginTests {
                         Issue.record(error)
                     }
                 }
-                return true
-            },
+            } catch {
+                Issue.record(error)
+            }
+        }
+        try await command.run(
+            store: store,
+            terminal: terminal,
+            kite: KiteSessionClient(session: URLSession(configuration: configuration)),
             timeout: .seconds(2)
         )
 
@@ -129,7 +104,6 @@ struct LoginTests {
                 store: store,
                 terminal: TestTerminal(),
                 kite: rejectKiteRequests(),
-                openBrowser: { _ in true },
                 timeout: .milliseconds(100)
             )
         }
@@ -140,7 +114,7 @@ struct LoginTests {
     }
 
     @Test func cancelledLoginReleasesPortAndKeepsSavedCredentials() async throws {
-        let (opening, notification) = AsyncStream<Void>.makeStream()
+        let (links, notification) = AsyncStream<Void>.makeStream()
 
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -150,12 +124,12 @@ struct LoginTests {
                     await expectLoginError("Kite sign-in was cancelled.") {
                         try await command.run(
                             store: store,
-                            terminal: TestTerminal(),
-                            kite: rejectKiteRequests(),
-                            openBrowser: { _ in
-                                notification.yield(())
-                                return true
+                            terminal: TestTerminal { line in
+                                if line.hasPrefix("https://") {
+                                    notification.yield(())
+                                }
                             },
+                            kite: rejectKiteRequests(),
                             timeout: .seconds(2)
                         )
                     }
@@ -168,9 +142,9 @@ struct LoginTests {
                 notification.finish()
             }
 
-            var browser = opening.makeAsyncIterator()
-            let didOpen: Void? = await browser.next()
-            #expect(didOpen != nil)
+            var link = links.makeAsyncIterator()
+            let didPrint: Void? = await link.next()
+            #expect(didPrint != nil)
             group.cancelAll()
         }
 

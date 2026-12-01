@@ -8,14 +8,13 @@
 //
 
 import ArgumentParser
+import Darwin
+import Dispatch
 import Foundation
 
 extension Auth {
     struct Login: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Sign in to Kite in your browser.")
-
-        @Flag(help: "Print the Kite sign-in link so you can open it yourself.")
-        var noBrowser = false
 
         func run() async throws {
             let lock = try AuthChangesLock.acquire()
@@ -24,7 +23,7 @@ extension Auth {
                 store: AuthEnvironment.makeStore(),
                 terminal: InteractiveAuthTerminal(),
                 kite: AuthEnvironment.makeKiteClient(),
-                openBrowser: AuthEnvironment.openBrowser
+                allowPaste: true
             )
         }
 
@@ -32,11 +31,11 @@ extension Auth {
             store: any AuthStore,
             terminal: any AuthTerminal,
             kite: KiteSessionClient,
-            openBrowser: (URL) throws -> Bool,
+            allowPaste: Bool = false,
             timeout: Duration = .seconds(300)
         ) async throws {
             do {
-                try await signIn(store: store, terminal: terminal, kite: kite, openBrowser: openBrowser, timeout: timeout)
+                try await signIn(store: store, terminal: terminal, kite: kite, allowPaste: allowPaste, timeout: timeout)
             } catch is CancellationError {
                 throw AuthFailure("Kite sign-in was cancelled.")
             }
@@ -46,7 +45,7 @@ extension Auth {
             store: any AuthStore,
             terminal: any AuthTerminal,
             kite: KiteSessionClient,
-            openBrowser: (URL) throws -> Bool,
+            allowPaste: Bool,
             timeout: Duration
         ) async throws {
             try Task.checkCancellation()
@@ -57,8 +56,17 @@ extension Auth {
             }
 
             try Task.checkCancellation()
-            let listener = try KiteCallbackListener()
-            defer { listener.close() }
+            let canPaste = allowPaste && isatty(STDIN_FILENO) == 1
+            var listener: KiteCallbackListener?
+            do {
+                listener = try KiteCallbackListener()
+            } catch {
+                guard canPaste else {
+                    throw AuthFailure("\(Unaru.message(for: error)) Run unaru auth login in an interactive terminal to paste the callback URL.")
+                }
+                listener = nil
+            }
+            defer { listener?.close() }
 
             let credentials: ApplicationCredentials
             if let saved = try store.loadCredentials() {
@@ -83,22 +91,97 @@ extension Auth {
             guard let url = loginURL.url else {
                 throw AuthFailure("Could not create the Kite sign-in link.")
             }
-            if noBrowser {
-                terminal.write("Open this link in your browser within five minutes. Press Control-C to cancel.")
-                terminal.write(url.absoluteString)
-            } else {
-                guard try openBrowser(url) else {
-                    throw AuthFailure("Could not open Kite in your default browser. Run unaru auth login --no-browser to open the link yourself.")
-                }
-                terminal.write("Complete sign-in in your browser. Press Control-C to cancel.")
-            }
-            let requestToken = try await listener.receiveRequestToken(state: state, timeout: timeout)
+            let requestToken = try await receiveCallback(
+                for: url, state: state, listener: listener, canPaste: canPaste, terminal: terminal, timeout: timeout
+            )
+            listener?.close()
+            listener = nil
 
             try Task.checkCancellation()
             let session = try await kite.exchange(requestToken: requestToken, credentials: credentials)
             try Task.checkCancellation()
             try store.saveAccessToken(session.accessToken)
             terminal.write("Signed in as \(session.profile.userID).")
+        }
+
+        private func receiveCallback(
+            for url: URL,
+            state: String,
+            listener: KiteCallbackListener?,
+            canPaste: Bool,
+            terminal: any AuthTerminal,
+            timeout: Duration
+        ) async throws -> String {
+            let (interrupts, continuation) = AsyncStream<Void>.makeStream()
+            let signals = canPaste ? [SIGINT, SIGTERM, SIGQUIT] : []
+            let handlers = signals.map { number in
+                let source = DispatchSource.makeSignalSource(signal: number)
+                let previous = signal(number, SIG_IGN)
+                source.setEventHandler { continuation.yield(()) }
+                source.activate()
+                return (number, source, previous)
+            }
+            defer {
+                continuation.finish()
+                for (number, source, previous) in handlers {
+                    source.cancel()
+                    signal(number, previous)
+                }
+            }
+
+            let input = canPaste ? try? KiteCallbackInput() : nil
+            defer { input?.restoreTerminal() }
+            guard listener != nil || input != nil else { throw Self.noCallbackPath }
+
+            if listener == nil {
+                terminal.write("Unaru can’t listen on port 8765. Open the link on another device and paste the callback URL here.")
+            }
+            terminal.write("Open this link in your browser within five minutes. Press Control-C to cancel.")
+            terminal.write(url.absoluteString)
+
+            let deadline = ContinuousClock.now + timeout
+            return try await withThrowingTaskGroup(of: String?.self) { group in
+                defer { group.cancelAll() }
+                if let listener {
+                    group.addTask { try await listener.receiveRequestToken(state: state, deadline: deadline) }
+                }
+                if let input {
+                    group.addTask {
+                        let token = try await input.receiveRequestToken(state: state)
+                        if token == nil, listener != nil {
+                            print("Terminal input closed. Waiting for the browser callback.")
+                            fflush(nil)
+                        }
+                        return token
+                    }
+                }
+                if !handlers.isEmpty {
+                    group.addTask {
+                        var iterator = interrupts.makeAsyncIterator()
+                        _ = await iterator.next()
+                        throw CancellationError()
+                    }
+                }
+                group.addTask {
+                    try await Task.sleep(until: deadline, clock: .continuous)
+                    throw AuthFailure("Kite sign-in timed out. Run unaru auth login to try again.")
+                }
+
+                let pathCount = (listener == nil ? 0 : 1) + (input == nil ? 0 : 1)
+                for _ in 0 ..< pathCount {
+                    if let result = try await group.next(), let token = result {
+                        return token
+                    }
+                }
+                if ContinuousClock.now >= deadline {
+                    throw AuthFailure("Kite sign-in timed out. Run unaru auth login to try again.")
+                }
+                throw Self.noCallbackPath
+            }
+        }
+
+        private static var noCallbackPath: AuthFailure {
+            AuthFailure("Unaru can’t receive the Kite callback. Retry from an interactive terminal or free port 8765.")
         }
     }
 }

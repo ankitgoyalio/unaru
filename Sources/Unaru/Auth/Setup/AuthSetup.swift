@@ -47,7 +47,7 @@ extension Auth {
             try guide()
             let credentials = try terminal.readCredentials()
             try store.saveCredentials(credentials)
-            terminal.write("Kite Connect Application credentials saved in Keychain. Run unaru auth login to sign in.")
+            terminal.write("Kite Connect Application credentials saved in ~/.unaru/.env. Run unaru auth login to sign in.")
         }
 
         static func runWizard(using launch: ([String]) throws -> Bool = launchWizard) throws {

@@ -12,7 +12,7 @@ import Testing
 @testable import Unaru
 
 extension LoginTests {
-    @Test func loginReusesVerifiedSessionWithoutOpeningBrowser() async throws {
+    @Test func loginReusesVerifiedSessionWithoutPrintingLink() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -20,41 +20,33 @@ extension LoginTests {
         try await command.run(
             store: store,
             terminal: terminal,
-            kite: profileClient(ActiveProfile.self),
-            openBrowser: { _ in
-                Issue.record("A verified Kite Session should skip browser sign-in.")
-                return false
-            }
+            kite: profileClient(ActiveProfile.self)
         )
         try await runStatus(store: store, terminal: terminal, kite: profileClient(ActiveProfile.self))
 
         #expect(terminal.output == ["Signed in as AB1234.", "Signed in as AB1234."])
     }
 
-    @Test func loginStartsBrowserSignInAfterKiteRejectsTheSavedSession() async throws {
+    @Test func loginPrintsSignInLinkAfterKiteRejectsTheSavedSession() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
 
-        await expectAuthFailure(
-            "Could not open Kite in your default browser. Run unaru auth login --no-browser to open the link yourself."
-        ) {
+        await expectAuthFailure("Kite sign-in timed out. Run unaru auth login to try again.") {
             try await command.run(
                 store: store,
                 terminal: terminal,
                 kite: profileClient(RejectedProfile.self),
-                openBrowser: { url in
-                    #expect(url.host == "kite.zerodha.com")
-                    return false
-                }
+                timeout: .milliseconds(100)
             )
         }
+        #expect(terminal.output.contains { $0.hasPrefix("https://kite.zerodha.com/connect/login?") })
         await expectAuthFailure("Signed out. Run unaru auth login to sign in.") {
             try await runStatus(store: store, terminal: terminal, kite: profileClient(UnexpectedProfile.self))
         }
     }
 
-    @Test func loginPreservesTheSessionAndSkipsTheBrowserWhenVerificationIsInconclusive() async throws {
+    @Test func loginPreservesTheSessionAndSkipsTheSignInLinkWhenVerificationIsInconclusive() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -63,11 +55,7 @@ extension LoginTests {
             try await command.run(
                 store: store,
                 terminal: terminal,
-                kite: profileClient(ForbiddenProfile.self),
-                openBrowser: { _ in
-                    Issue.record("An inconclusive verification should skip browser sign-in.")
-                    return false
-                }
+                kite: profileClient(ForbiddenProfile.self)
             )
         }
         #expect(terminal.output.isEmpty)

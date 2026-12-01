@@ -217,7 +217,7 @@ run_wizard() {
 
   stage "Get your API key and secret"
   step "Open your application details in My Apps and find the API Key and API Secret."
-  say "Unaru will prompt for both values and save them to macOS Keychain. Both entries are hidden."
+  say "Unaru will prompt for both values and save them to ~/.unaru/.env. Both entries are hidden."
   pause "Press Enter when you are ready to enter the credentials."
 }
 

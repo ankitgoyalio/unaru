@@ -13,6 +13,9 @@ A signed-in relationship between a Zerodha user and a **Kite Connect Application
 **Request Token**:
 A short-lived, single-use credential issued by Kite Connect after a user signs in. It can be exchanged for an **Access Token**.
 
+**Kite Callback URL**:
+The URL Kite sends the browser to after sign-in. It contains the **Request Token** for the sign-in attempt and uses the **Kite Connect Application**'s registered redirect URL.
+
 **Access Token**:
 A credential used with a **Kite Connect Application**'s API key to authenticate API requests for a **Kite Session**.
 
