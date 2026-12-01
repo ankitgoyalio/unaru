@@ -56,7 +56,8 @@ struct SetupTests {
         #expect(terminal.output == ["Kept the saved Kite Connect Application credentials."])
     }
 
-    @Test func setupGuidesApplicationRegistrationAndSavesCredentials() throws {
+    @Test(arguments: [true, false])
+    func setupGuidesApplicationRegistrationAndSavesCredentials(browserOpens: Bool) throws {
         let command = try #require(try Unaru.parseAsRoot(["auth", "setup"]) as? Auth.Setup)
         let store = MemoryAuthStore()
         let terminal = TestTerminal()
@@ -65,9 +66,10 @@ struct SetupTests {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let launch = directory.appendingPathComponent("launch")
-        for opener in ["wslview", "explorer.exe", "xdg-open", "open"] {
+        for opener in ["xdg-open", "open"] {
             let executable = directory.appendingPathComponent(opener)
-            try "#!/bin/bash\nprintf '%s\\n' \"$1\" > \"$WIZARD_TEST_LAUNCH\"\n".write(
+            let status = opener == "open" && !browserOpens ? 1 : 0
+            try "#!/bin/bash\nprintf '%s %s\\n' '\(opener)' \"$1\" > \"$WIZARD_TEST_LAUNCH\"\nexit \(status)\n".write(
                 to: executable, atomically: false, encoding: .utf8
             )
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
@@ -95,8 +97,11 @@ struct SetupTests {
         })
 
         let output = String(decoding: guidance.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(try String(contentsOf: launch, encoding: .utf8) == "https://developers.kite.trade/\n")
-        #expect(output.contains("Sign in"))
+        #expect(try String(contentsOf: launch, encoding: .utf8) == "open https://developers.kite.trade/\n")
+        #expect(output.contains("visit it manually: https://developers.kite.trade/") == !browserOpens)
+        #expect(output.contains("Stage 1/3 · Sign in to Kite Connect"))
+        #expect(output.contains("Stage 2/3 · Create or select a Kite Connect Application"))
+        #expect(output.contains("Stage 3/3 · Get your API key and secret"))
         #expect(output.contains("Sign up"))
         #expect(output.contains("free Personal API"))
         #expect(output.contains("My Apps"))
