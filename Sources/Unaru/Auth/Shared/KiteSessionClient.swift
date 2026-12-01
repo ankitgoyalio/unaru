@@ -17,8 +17,21 @@ struct KiteSessionClient {
         self.session = session
     }
 
-    func authenticatedClient(accessToken: String, apiKey: String) -> KiteConnectClient {
+    private func authenticatedClient(accessToken: String, apiKey: String) -> KiteConnectClient {
         KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+    }
+
+    /// A nil result means Kite definitively rejected the access token.
+    func holdings(accessToken: String, apiKey: String) async throws -> [Holding]? {
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+        do {
+            return try await client.holdings()
+        } catch let KiteError.service(error) where error.isSessionExpired {
+            return nil
+        } catch {
+            try Task.checkCancellation()
+            throw AuthFailure("Could not load Equity Holdings from Kite. Try again.")
+        }
     }
 
     /// A nil result means Kite definitively rejected the access token.

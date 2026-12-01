@@ -17,8 +17,7 @@ struct HoldingDetails: Encodable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case instrumentToken, isin, product, price, usedQuantity, realisedQuantity, openingQuantity
-        case shortQuantity, discrepancy, closePrice, dayChange, dayChangePercentage
+        case isin, dayChange, dayChangePercentage
         case collateralQuantity, collateralType, authorisedQuantity, authorisedDate, authorisation, mtf
     }
 
@@ -26,16 +25,7 @@ struct HoldingDetails: Encodable {
         try HoldingSummary(holding).encode(to: encoder)
         // Encoding the optionals directly keeps their keys present with null values.
         var fields = encoder.container(keyedBy: CodingKeys.self)
-        try fields.encode(holding.instrumentToken, forKey: .instrumentToken)
         try fields.encode(holding.isin, forKey: .isin)
-        try fields.encode(holding.product, forKey: .product)
-        try fields.encode(holding.price, forKey: .price)
-        try fields.encode(holding.usedQuantity, forKey: .usedQuantity)
-        try fields.encode(holding.realisedQuantity, forKey: .realisedQuantity)
-        try fields.encode(holding.openingQuantity, forKey: .openingQuantity)
-        try fields.encode(holding.shortQuantity, forKey: .shortQuantity)
-        try fields.encode(holding.discrepancy, forKey: .discrepancy)
-        try fields.encode(holding.closePrice, forKey: .closePrice)
         try fields.encode(holding.dayChange, forKey: .dayChange)
         try fields.encode(holding.dayChangePercentage, forKey: .dayChangePercentage)
         try fields.encode(holding.collateralQuantity, forKey: .collateralQuantity)

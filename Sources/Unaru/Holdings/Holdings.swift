@@ -26,21 +26,12 @@ struct Holdings: AsyncParsableCommand {
               let credentials = try store.loadCredentials()
         else { throw AuthFailure("Signed out. Run unaru auth login to sign in.") }
 
-        let client = AuthEnvironment.makeKiteClient().authenticatedClient(
+        let client = AuthEnvironment.makeKiteClient()
+        guard let holdings = try await client.holdings(
             accessToken: accessToken,
             apiKey: credentials.apiKey
-        )
-        let rejectedSession = AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
-        let holdings: [Holding]
-        do {
-            holdings = try await client.holdings()
-        } catch let KiteError.service(error) where error.isSessionExpired {
-            throw rejectedSession
-        } catch KiteError.http(statusCode: 403) {
-            throw rejectedSession
-        } catch {
-            try Task.checkCancellation()
-            throw AuthFailure("Could not load Equity Holdings from Kite. Try again.")
+        ) else {
+            throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
         }
         if json {
             let data: Data
@@ -103,16 +94,7 @@ struct Holdings: AsyncParsableCommand {
         let dayChange = holding.dayChange.map { $0.formatted(priceFormat) }
         let dayChangePercentage = holding.dayChangePercentage.map { $0.formatted(priceFormat) + "%" }
         print("""
-          Instrument token: \(holding.instrumentToken)
           ISIN: \(holding.isin)
-          Product: \(holding.product)
-          Price: \(holding.price.formatted(priceFormat))
-          Used quantity: \(holding.usedQuantity)
-          Realised quantity: \(holding.realisedQuantity)
-          Opening quantity: \(holding.openingQuantity)
-          Short quantity: \(holding.shortQuantity.map(String.init) ?? unavailable)
-          Discrepancy: \(holding.discrepancy ? "Yes" : "No")
-          Close price: \(holding.closePrice.formatted(priceFormat))
           Day change: \(dayChange ?? unavailable)
           Day change percentage: \(dayChangePercentage ?? unavailable)
           Collateral quantity: \(holding.collateralQuantity)

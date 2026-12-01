@@ -96,16 +96,7 @@ and additional Kite fields for each holding in the terminal. Combine
 
 | Field | JSON type | Meaning |
 | --- | --- | --- |
-| `instrumentToken` | Integer number | Kite instrument identifier |
 | `isin` | String | International Securities Identification Number |
-| `product` | String | Margin product applied to the holding |
-| `price` | Number | Price field reported by Kite |
-| `usedQuantity` | Integer number | Quantity sold from the holding |
-| `realisedQuantity` | Integer number | Quantity delivered to demat |
-| `openingQuantity` | Integer number | Quantity carried forward overnight |
-| `shortQuantity` | Integer number or null | Short quantity reported by Kite |
-| `discrepancy` | Boolean | Whether Kite reports a price discrepancy |
-| `closePrice` | Number | Previous trading day's closing price |
 | `dayChange` | Number or null | Daily price change in currency units |
 | `dayChangePercentage` | Number or null | Daily price change in percentage points |
 | `collateralQuantity` | Integer number | Quantity used as collateral |

@@ -129,6 +129,12 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(result.stdout, b"")
         self.assertIn(diagnostic, result.stderr)
 
+    def assert_holdings_table(self, header, row):
+        self.assertEqual(re.split(r" {2,}", header), [
+            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
+        ])
+        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+
     def assert_saved_session(self):
         self.assertEqual((self.state / "access-token").read_bytes(), ACCESS_TOKEN)
         self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
@@ -151,10 +157,7 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
         header, row = result.stdout.decode().splitlines()
-        self.assertEqual(re.split(r" {2,}", header), [
-            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
-        ])
-        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+        self.assert_holdings_table(header, row)
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
@@ -194,9 +197,7 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(populated, {
             "tradingSymbol": "INFY", "exchange": "NSE", "quantity": 12, "t1Quantity": 3,
             "averagePrice": 1456.2345, "lastPrice": 1485.50, "pnl": -16.75,
-            "instrumentToken": 408065, "isin": "INE009A01021", "product": "CNC",
-            "price": 0, "usedQuantity": 2, "realisedQuantity": 12, "openingQuantity": 12,
-            "shortQuantity": 0, "discrepancy": True, "closePrice": 1475,
+            "isin": "INE009A01021",
             "dayChange": 0, "dayChangePercentage": -1.25,
             "collateralQuantity": 4, "collateralType": "pledged",
             "authorisedQuantity": 5, "authorisedDate": "2025-01-17 00:00:00",
@@ -206,14 +207,12 @@ class AuthProcessTests(unittest.TestCase):
         })
         self.assertEqual(unavailable, {
             **populated,
-            "usedQuantity": 0, "shortQuantity": None, "discrepancy": False,
             "dayChange": None, "dayChangePercentage": None, "collateralQuantity": 0,
             "collateralType": None, "authorisedQuantity": 0, "authorisedDate": None,
             "authorisation": None, "mtf": None,
         })
-        self.assertIs(type(populated["shortQuantity"]), int)
+        self.assertIs(type(populated["authorisedQuantity"]), int)
         self.assertIs(type(populated["mtf"]["usedQuantity"]), int)
-        self.assertIs(type(populated["discrepancy"]), bool)
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
@@ -226,23 +225,17 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"")
         header, row, *details = result.stdout.decode().splitlines()
-        self.assertEqual(re.split(r" {2,}", header), [
-            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
-        ])
-        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+        self.assert_holdings_table(header, row)
         detail_lines = [entry.strip() for entry in details]
-        for line in (
-            "Instrument token: 408065", "ISIN: INE009A01021", "Product: CNC", "Price: 0.00",
-            "Used quantity: 2", "Realised quantity: 12", "Opening quantity: 12",
-            "Short quantity: 0", "Discrepancy: Yes", "Close price: 1475.00",
+        self.assertCountEqual(detail_lines, [
+            "ISIN: INE009A01021",
             "Day change: 0.00", "Day change percentage: -1.25%",
             "Collateral quantity: 4", "Collateral type: pledged",
             "Authorised quantity: 5", "Authorised date: 2025-01-17 00:00:00",
             "debit (2025-01-16 00:00:00): 0", "debit (2025-01-17 00:00:00): 5",
             "MTF quantity: 6", "MTF used quantity: 1", "MTF average price: 1400.25",
             "MTF value: 8401.50", "MTF initial margin: 0.00",
-        ):
-            self.assertIn(line, detail_lines)
+        ])
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
@@ -271,40 +264,41 @@ class AuthProcessTests(unittest.TestCase):
                 self.assert_holdings_failure(result, b"unaru auth login")
                 self.assertEqual(self.kite_requests(), [])
 
-    def test_holdings_prompts_sign_in_for_a_rejected_session_and_preserves_it(self):
+    def test_holdings_directs_sign_in_for_a_rejected_kite_session_and_preserves_it(self):
         self.save_session()
         rejection = {
             "status": "error",
             "error_type": "TokenException",
             "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
         }
-        for body in (rejection, {"message": "Forbidden"}):
-            for flags in HOLDINGS_MODES:
-                with self.subTest(flags=flags, has_error_type="error_type" in body):
-                    self.set_kite_response(body, status=403)
-
-                    result = self.run_holdings(*flags)
-
-                    self.assert_holdings_failure(result, b"unaru auth login")
-                    self.assert_holdings_request()
-                    self.assert_saved_session()
-
-    def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
-        self.save_session()
         for flags in HOLDINGS_MODES:
             with self.subTest(flags=flags):
-                self.set_kite_response({
-                    "status": "error",
-                    "error_type": "NetworkException",
-                    "message": f"Unavailable for {API_SECRET.decode()}",
-                }, status=503)
+                self.set_kite_response(rejection, status=403)
 
                 result = self.run_holdings(*flags)
 
-                self.assert_holdings_failure(result, b"Try again")
-                self.assertNotIn(b"unaru auth login", result.stderr)
+                self.assert_holdings_failure(result, b"unaru auth login")
                 self.assert_holdings_request()
                 self.assert_saved_session()
+
+    def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
+        self.save_session()
+        outage = {
+            "status": "error",
+            "error_type": "NetworkException",
+            "message": f"Unavailable for {API_SECRET.decode()}",
+        }
+        for status, body in ((503, outage), (403, {"message": "Forbidden"})):
+            for flags in HOLDINGS_MODES:
+                with self.subTest(flags=flags, status=status):
+                    self.set_kite_response(body, status=status)
+
+                    result = self.run_holdings(*flags)
+
+                    self.assert_holdings_failure(result, b"Try again")
+                    self.assertNotIn(b"unaru auth login", result.stderr)
+                    self.assert_holdings_request()
+                    self.assert_saved_session()
 
     def test_pending_kite_response_excludes_other_auth_commands(self):
         for command in ("status", "logout"):
