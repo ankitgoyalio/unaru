@@ -1,3 +1,12 @@
+//
+//  ReadCommandOutput.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/12/01.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import Foundation
 
 enum ReadCommandOutput {

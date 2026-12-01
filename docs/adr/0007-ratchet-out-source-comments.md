@@ -1,6 +1,6 @@
 # Ratchet out source comments
 
-Implementation decisions live in ADRs so their trade-offs can be found and updated together. Use `LICENSE` for the project’s copyright and license terms and Git history for individual file changes. Swift files can now be created without banners.
+Implementation decisions live in ADRs so their trade-offs can be found and updated together. Swift files under `Sources` and `Tests` retain their standard headers for per-file authorship and creation dates. The comment checker exempts the leading header when it matches the required format and the notice in `LICENSE`.
 
 The checker compares exact comment text and multiplicity at each path against the Git base. Existing comments can be removed incrementally, and a merge lowers the allowance. Shebangs and the SwiftPM tools-version line affect execution and are kept. The wizard authoring template is the initial remaining source of legacy comments.
 

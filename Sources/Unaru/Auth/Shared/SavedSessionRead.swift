@@ -1,3 +1,12 @@
+//
+//  SavedSessionRead.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/12/01.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 func readSavedSession<Value>(
     _ read: (KiteSessionClient, _ accessToken: String, _ apiKey: String) async throws -> Value?
 ) async throws -> Value {

@@ -18,6 +18,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Check Swift file headers
+        run: python3 scripts/check-swift-headers.py
+
       - name: Check for new code comments
         env:
           COMMENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

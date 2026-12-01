@@ -8,5 +8,6 @@ if ! command -v swiftformat >/dev/null || ! command -v git-format-staged >/dev/n
     exit 1
 fi
 
+.build/comment-lint/bin/python scripts/check-swift-headers.py --staged
 .build/comment-lint/bin/python scripts/check-comments.py --base HEAD --staged
 exec git-format-staged --formatter 'swiftformat stdin --stdin-path {}' '*.swift'

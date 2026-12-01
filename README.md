@@ -273,14 +273,16 @@ error affects those commands. The process runner already uses `.build/security`.
 
 Keep implementation decisions in [ADRs](docs/adr/). The comment check allows
 existing comments at their current paths and rejects new or edited comments.
-Deleting a comment removes its allowance when the change merges. Shell shebangs
-and the SwiftPM tools-version directive are preserved.
+Deleting a comment removes its allowance when the change merges. The rule
+exempts valid Swift file headers, shell shebangs, and the SwiftPM tools-version
+directive.
 
-Set up the comment checker from the package root and run both local checks:
+Set up the comment checker from the package root and run the local checks:
 
 ```sh
 python3 -m venv .build/comment-lint
 .build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
+python3 scripts/check-swift-headers.py
 .build/comment-lint/bin/python scripts/check-comments.py --base origin/main
 swiftformat --lint Package.swift Sources Tests
 ```
@@ -289,6 +291,22 @@ Use `--inventory` to list existing comments or omit `--base` for a strict check.
 CI uses the PR base commit or the pre-push commit on `main`. The checker covers
 Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
 GitHub workflows, and comments in ignore and lint configuration files.
+
+Swift files in `Sources` and `Tests` start with the following header and a blank
+line. Use the actual filename, author, and creation date (`YYYY/MM/DD`) and
+the copyright notice from [LICENSE](LICENSE).
+
+```swift
+//
+//  Example.swift
+//  Unaru
+//
+//  Created by Your Name on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
+```
 
 To repeat the audit, use the [delete-comment skill](.agents/skills/delete-comment/SKILL.md).
 
@@ -305,8 +323,9 @@ end
 
 If you already installed this project's hook, refresh it with
 `install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
-integrate both checks from `.githooks/pre-commit`. The hook checks comments in
-staged files and formats staged Swift code while preserving unstaged edits.
+integrate the checks from `.githooks/pre-commit`. The hook checks Swift headers
+and comments in staged files and formats staged Swift code while preserving
+unstaged edits.
 
 ## Release acceptance
 

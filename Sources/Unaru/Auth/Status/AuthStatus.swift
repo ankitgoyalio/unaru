@@ -1,3 +1,12 @@
+//
+//  AuthStatus.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import ArgumentParser
 
 extension Auth {

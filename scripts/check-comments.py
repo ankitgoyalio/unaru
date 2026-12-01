@@ -14,6 +14,8 @@ import tree_sitter_bash
 import tree_sitter_swift
 import tree_sitter_yaml
 
+from swift_headers import HEADER_LINES, copyright_notice, has_valid_header, requires_header
+
 
 PARSERS = {
     ".sh": Parser(Language(tree_sitter_bash.language())),
@@ -66,7 +68,7 @@ def parsed_comments(source, parser, workflow=False):
         stack.extend(reversed(node.named_children))
 
 
-def comments(path, source):
+def comments(path, source, notice):
     language = syntax(path)
     if language == ".py":
         found = (Comment(token.start[0], token.string.encode())
@@ -81,8 +83,11 @@ def comments(path, source):
     else:
         return []
 
+    header = requires_header(path) and has_valid_header(path, source.decode(), notice)
     result = []
     for comment in found:
+        if header and comment.line < HEADER_LINES:
+            continue
         if comment.line == 1:
             if language in (".sh", ".py") and source.startswith(b"#!"):
                 continue
@@ -108,6 +113,14 @@ def main():
     if args.base:
         base_tree = git("rev-parse", "--verify", "--end-of-options", f"{args.base}^{{tree}}").decode().strip()
     baseline = set(paths(git("ls-tree", "-r", "--name-only", "-z", base_tree))) if base_tree else set()
+    license_file = ROOT / "LICENSE"
+    if args.staged:
+        stage_paths = set(paths(git("ls-files", "--cached", "-z", "--", "LICENSE")))
+        license_text = git("show", ":LICENSE").decode() if "LICENSE" in stage_paths else ""
+    else:
+        license_text = license_file.read_text() if license_file.is_file() else ""
+    notice = copyright_notice(license_text)
+    base_notice = copyright_notice(git("show", f"{base_tree}:LICENSE").decode()) if "LICENSE" in baseline else None
     violations = 0
     for path in sorted(set(current)):
         if syntax(path) not in (*PARSERS, ".py", "hash-config"):
@@ -116,14 +129,15 @@ def main():
         if not args.staged and (not file.is_file() or file.is_symlink()):
             continue
         source = git("show", f":{path}") if args.staged else file.read_bytes()
-        found = comments(path, source)
+        found = comments(path, source, notice)
         if args.inventory:
             for comment in found:
                 print(f"{path}:{comment.line}: {comment.text.decode(errors='replace')}")
             continue
         allowance = Counter()
         if found and path in baseline:
-            allowance.update(comment.text for comment in comments(path, git("show", f"{base_tree}:{path}")))
+            original = git("show", f"{base_tree}:{path}")
+            allowance.update(comment.text for comment in comments(path, original, base_notice))
         for comment in found:
             if allowance[comment.text]:
                 allowance[comment.text] -= 1

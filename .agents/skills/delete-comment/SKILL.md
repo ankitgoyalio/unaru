@@ -3,7 +3,7 @@ name: delete-comment
 description: Audit source comments in Unaru when asked to classify, remove, or migrate them into ADRs and follow-up issues.
 ---
 
-1. Run `scripts/check-comments.py --inventory` with the comment-lint Python from the [README](../../../README.md#lint-comments-and-format-swift-code). Use this inventory for the requested files or the whole repo. Keep execution directives such as shebangs and the SwiftPM tools-version line.
+1. Run `scripts/check-comments.py --inventory` with the comment-lint Python from the [README](../../../README.md#lint-comments-and-format-swift-code). Use this inventory for the requested files or the whole repo. Preserve required Swift file headers and execution directives such as shebangs and the SwiftPM tools-version line.
 2. Read each comment beside its code and give it one category.
    - **Tautology** restates the code. Delete it.
    - **Stale** describes obsolete behavior or context. Delete it.

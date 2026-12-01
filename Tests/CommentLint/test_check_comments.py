@@ -7,6 +7,7 @@ import unittest
 
 
 CHECKER = Path(__file__).resolve().parents[2] / "scripts/check-comments.py"
+NOTICE = "Copyright (c) 2026 Ankit Goyal"
 
 
 class CommentLintTests(unittest.TestCase):
@@ -14,7 +15,9 @@ class CommentLintTests(unittest.TestCase):
         directory = self.enterContext(TemporaryDirectory())
         self.root = Path(directory)
         (self.root / "scripts").mkdir()
-        shutil.copy(CHECKER, self.root / "scripts")
+        for script in (CHECKER, CHECKER.with_name("swift_headers.py")):
+            shutil.copy(script, self.root / "scripts")
+        self.write("LICENSE", f"{NOTICE}\n")
         self.git("init", "-q")
 
     def git(self, *arguments):
@@ -71,6 +74,29 @@ class CommentLintTests(unittest.TestCase):
         self.commit()
         self.write("model.swift", "// existing\nlet value = 1\n")
         self.assertEqual(self.lint("--base", "HEAD").returncode, 1)
+
+    def test_exempts_only_the_valid_leading_swift_header(self):
+        path = "Sources/Model.swift"
+        header = (
+            "//\n//  Model.swift\n//  Unaru\n//\n"
+            f"//  Created by Test Author on 2026/12/01.\n//\n//  {NOTICE}\n//\n\n"
+        )
+        source = "let value = 1\n"
+        self.commit()
+        self.write(path, header + source)
+        self.assertEqual(self.lint().returncode, 0)
+        self.git("add", path)
+        self.assertEqual(self.lint("--base", "HEAD", "--staged").returncode, 0)
+
+        self.write(path, header + "// ordinary comment\n" + source)
+        result = self.lint("--inventory")
+        self.assertEqual(result.stdout, f"{path}:10: // ordinary comment\n")
+        self.assertEqual(self.lint().returncode, 1)
+        for invalid in ("\n" + header, header.replace("Model.swift", "Different.swift"),
+                        header.replace("2026/12/01", "2026/02/30"), header.replace(NOTICE, "Other notice")):
+            with self.subTest(invalid=invalid):
+                self.write(path, invalid + source)
+                self.assertEqual(self.lint().returncode, 1)
 
     def test_staged_check_ignores_unstaged_comments(self):
         self.write("model.swift", "let value = 1\n")
