@@ -79,6 +79,19 @@ struct KiteSessionClient {
         guard revoked else { throw unconfirmed }
     }
 
+    /// A nil result means Kite definitively rejected the access token.
+    func netPositions(accessToken: String, apiKey: String) async throws -> [Position]? {
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+        do {
+            return try await client.positions().net
+        } catch let KiteError.service(error) where error.isSessionExpired {
+            return nil
+        } catch {
+            try Task.checkCancellation()
+            throw AuthFailure("Could not load Net Positions from Kite. Try again.")
+        }
+    }
+
     func exchange(requestToken: String, credentials: ApplicationCredentials) async throws -> UserSession {
         let result: UserSession
         do {

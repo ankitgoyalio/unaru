@@ -14,6 +14,11 @@ struct Unaru: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "unaru",
         abstract: "Connect to Kite from the terminal.",
-        subcommands: [Auth.self, Holdings.self, Funds.self]
+        subcommands: [
+            Auth.self,
+            Holdings.self,
+            Funds.self,
+            Positions.self,
+        ]
     )
 }
