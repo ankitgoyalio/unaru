@@ -1,1 +1,117 @@
 # unaru
+
+Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later,
+Swift 6.0 or later to build, and an interactive terminal and browser on the same
+Mac.
+
+## Build from source
+
+Once the v0.1 release is tagged, check out the tag and build with Swift Package
+Manager. For a pre-release acceptance run, use the release candidate commit
+instead of the tag.
+
+```sh
+git clone https://github.com/ankitgoyalio/unaru.git
+cd unaru
+git checkout --detach v0.1
+swift --version
+swift build -c release
+.build/release/unaru auth --help
+```
+
+Run the commands below from the checkout. If you copy the executable elsewhere,
+keep the SwiftPM resource bundle `Unaru_Unaru.bundle` alongside it so setup can
+find the wizard.
+
+## Set up and sign in
+
+```sh
+.build/release/unaru auth setup
+```
+
+The wizard opens the [Kite Connect developer console](https://developers.kite.trade/)
+and guides you through creating or selecting your own Kite Connect Application
+under **My Apps**. The free Personal API plan is sufficient for Unaru auth.
+Set or verify the exact Redirect URL `http://127.0.0.1:8765/kite/callback`.
+[Zerodha's application setup guide](https://support.zerodha.com/category/trading-and-markets/general-kite/kite-api/articles/how-do-i-sign-up-for-kite-connect)
+
+Enter the API key and API secret at Unaru's prompts. Both inputs are hidden and
+saved in macOS Keychain for your macOS user. Setup asks before replacing saved
+credentials. If a Kite Session is still saved, run logout before replacing the
+credentials.
+
+```sh
+.build/release/unaru auth login
+```
+
+Complete Zerodha sign-in in the default browser within five minutes, then return
+to the terminal to see your Zerodha user ID. Press Control-C to cancel. If port
+8765 is occupied, free the port before retrying. If you already registered the
+exact Redirect URL, you can start with login and enter credentials when prompted.
+With a saved session, login checks it with Kite first and reuses it if active.
+
+## Check status and sign out
+
+```sh
+.build/release/unaru auth status
+.build/release/unaru auth logout
+```
+
+Status checks with Kite on each invocation with a saved session. An active session
+prints the Zerodha user ID and exits successfully. A signed-out or rejected
+session exits with an error and directs you to sign in. If verification fails
+because Kite is unavailable, the saved session is kept so you can retry.
+
+Logout revokes the Kite Session and clears the access token. It also clears an
+already invalid session, and it succeeds if you are already signed out. If Kite
+cannot confirm logout, Unaru keeps the token so you can retry. The application
+credentials stay in Keychain for the next login.
+
+## Check and format Swift code before committing
+
+From the package root, install the tools and copy the pre-commit hook into your
+clone. The commands below use Fish.
+
+```fish
+brew install swiftformat git-format-staged python
+set hook_path (git rev-parse --git-path hooks/pre-commit)
+if not test -e "$hook_path"
+    install -m 755 .githooks/pre-commit "$hook_path"
+end
+```
+
+If you already installed this project's hook, refresh it with
+`install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
+integrate both commands from `.githooks/pre-commit`. The hook checks staged
+Swift headers and formats staged Swift files while preserving unstaged edits.
+
+GitHub Actions checks headers and runs SwiftFormat 0.64.7 on pull requests and
+pushes to `main`. Run the same checks from the package root:
+
+```sh
+python3 scripts/check-swift-headers.py
+swiftformat --lint Package.swift Sources Tests
+```
+
+Swift files in `Sources` and `Tests` start with a header such as:
+
+```swift
+//
+//  Example.swift
+//  Unaru
+//
+//  Created by Your Name on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
+```
+
+Use the actual filename, author, and creation date (`YYYY/MM/DD`) and the
+copyright notice from [LICENSE](LICENSE). Leave a blank line after the header.
+`Package.swift` starts with its Swift tools-version directive.
+
+## Release acceptance
+
+Follow the [macOS Auth acceptance checklist](docs/auth-release-acceptance.md)
+and record the live result before tagging v0.1.
