@@ -67,6 +67,31 @@ already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
 
+## View Equity Holdings
+
+```sh
+.build/release/unaru holdings
+.build/release/unaru holdings --json
+```
+
+Each command uses your saved Kite Session to fetch your Equity Holdings. The
+default output is a table. With `--json`, stdout contains a JSON array with
+exactly these seven fields per Equity Holding.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `tradingSymbol` | String | Trading symbol reported by Kite |
+| `exchange` | String | Exchange reported by Kite |
+| `quantity` | Integer number | Quantity reported by Kite |
+| `t1Quantity` | Integer number | Quantity awaiting settlement |
+| `averagePrice` | Number | Average buy price |
+| `lastPrice` | Number | Last traded price |
+| `pnl` | Number | Profit or loss reported by Kite |
+
+All seven fields are present and non-null. An empty account exits successfully
+and prints `[]` in JSON mode. On failure, the command exits nonzero, leaves
+stdout empty, and writes a sanitized diagnostic to stderr.
+
 ## Check and format Swift code before committing
 
 From the package root, install the tools and copy the pre-commit hook into your

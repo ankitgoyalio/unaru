@@ -148,6 +148,29 @@ class AuthProcessTests(unittest.TestCase):
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
+    def test_holdings_json_returns_the_seven_summary_fields(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": [EXAMPLE_HOLDING]})
+
+        result = self.run_holdings("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary, [{
+            "tradingSymbol": "INFY",
+            "exchange": "NSE",
+            "quantity": 12,
+            "t1Quantity": 3,
+            "averagePrice": 1456.2345,
+            "lastPrice": 1485.50,
+            "pnl": -16.75,
+        }])
+        self.assertIs(type(summary[0]["quantity"]), int)
+        self.assertIs(type(summary[0]["t1Quantity"]), int)
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
     def test_holdings_reports_an_empty_account(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": []})
@@ -159,14 +182,27 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(result.stderr, b"")
         self.assert_holdings_request()
 
+    def test_holdings_json_returns_an_empty_array_for_an_empty_account(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": []})
+
+        result = self.run_holdings("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"[]\n")
+        self.assertEqual(result.stderr, b"")
+        self.assert_holdings_request()
+
     def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
         (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
         self.set_kite_response({"status": "success", "data": []})
 
-        result = self.run_holdings()
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                result = self.run_holdings(*flags)
 
-        self.assert_holdings_failure(result, b"unaru auth login")
-        self.assertEqual(self.kite_requests(), [])
+                self.assert_holdings_failure(result, b"unaru auth login")
+                self.assertEqual(self.kite_requests(), [])
 
     def test_holdings_prompts_sign_in_for_a_rejected_session_and_preserves_it(self):
         self.save_session()
@@ -176,29 +212,32 @@ class AuthProcessTests(unittest.TestCase):
             "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
         }
         for body in (rejection, {"message": "Forbidden"}):
-            with self.subTest(has_error_type="error_type" in body):
-                self.set_kite_response(body, status=403)
+            for flags in ((), ("--json",)):
+                with self.subTest(flags=flags, has_error_type="error_type" in body):
+                    self.set_kite_response(body, status=403)
 
-                result = self.run_holdings()
+                    result = self.run_holdings(*flags)
 
-                self.assert_holdings_failure(result, b"unaru auth login")
-                self.assert_holdings_request()
-                self.assert_saved_session()
+                    self.assert_holdings_failure(result, b"unaru auth login")
+                    self.assert_holdings_request()
+                    self.assert_saved_session()
 
     def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
         self.save_session()
-        self.set_kite_response({
-            "status": "error",
-            "error_type": "NetworkException",
-            "message": f"Unavailable for {API_SECRET.decode()}",
-        }, status=503)
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                self.set_kite_response({
+                    "status": "error",
+                    "error_type": "NetworkException",
+                    "message": f"Unavailable for {API_SECRET.decode()}",
+                }, status=503)
 
-        result = self.run_holdings()
+                result = self.run_holdings(*flags)
 
-        self.assert_holdings_failure(result, b"Try again")
-        self.assertNotIn(b"unaru auth login", result.stderr)
-        self.assert_holdings_request()
-        self.assert_saved_session()
+                self.assert_holdings_failure(result, b"Try again")
+                self.assertNotIn(b"unaru auth login", result.stderr)
+                self.assert_holdings_request()
+                self.assert_saved_session()
 
     def test_pending_kite_response_excludes_other_auth_commands(self):
         for command in ("status", "logout"):

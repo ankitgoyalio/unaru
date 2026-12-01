@@ -14,6 +14,9 @@ import KiteConnect
 struct Holdings: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Show your Equity Holdings.")
 
+    @Flag(help: "Output Equity Holdings as JSON.")
+    var json = false
+
     func run() async throws {
         let store = AuthEnvironment.makeStore()
         guard let accessToken = try store.loadAccessToken(),
@@ -36,14 +39,23 @@ struct Holdings: AsyncParsableCommand {
             try Task.checkCancellation()
             throw AuthFailure("Could not load Equity Holdings from Kite. Try again.")
         }
-        guard !holdings.isEmpty else {
+        let summaries = holdings.map(HoldingSummary.init)
+        if json {
+            let data: Data
+            do {
+                data = try JSONEncoder().encode(summaries)
+            } catch {
+                throw AuthFailure("Could not format Equity Holdings as JSON.")
+            }
+            print(String(decoding: data, as: UTF8.self))
+        } else if summaries.isEmpty {
             print("No equity holdings found.")
-            return
+        } else {
+            printTable(summaries)
         }
-        printTable(holdings)
     }
 
-    private func printTable(_ holdings: [Holding]) {
+    private func printTable(_ holdings: [HoldingSummary]) {
         let header = ["Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L"]
         let priceFormat = FloatingPointFormatStyle<Double>.number
             .locale(Locale(identifier: "en_US_POSIX"))
@@ -66,5 +78,26 @@ struct Holdings: AsyncParsableCommand {
             }
             print(cells.joined(separator: "  "))
         }
+    }
+}
+
+/// The seven fields shared by the default table and the documented JSON summary.
+struct HoldingSummary: Encodable {
+    let tradingSymbol: String
+    let exchange: String
+    let quantity: Int64
+    let t1Quantity: Int64
+    let averagePrice: Double
+    let lastPrice: Double
+    let pnl: Double
+
+    init(_ holding: Holding) {
+        tradingSymbol = holding.tradingSymbol
+        exchange = holding.exchange
+        quantity = holding.quantity
+        t1Quantity = holding.t1Quantity
+        averagePrice = holding.averagePrice
+        lastPrice = holding.lastPrice
+        pnl = holding.pnl
     }
 }
