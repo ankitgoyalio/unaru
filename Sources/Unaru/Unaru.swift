@@ -19,6 +19,7 @@ struct Unaru: AsyncParsableCommand {
             Holdings.self,
             Funds.self,
             Positions.self,
+            Orders.self,
         ]
     )
 }

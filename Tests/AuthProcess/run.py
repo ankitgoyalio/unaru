@@ -27,6 +27,28 @@ API_KEY = b"disposable-api-key"
 API_SECRET = b"disposable-api-secret"
 ACCESS_TOKEN = b"disposable-access-token"
 APPLICATION_CREDENTIALS = {"apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode()}
+EXAMPLE_ORDER = {
+    "order_id": "O-3", "placed_by": "AB1234", "status": "OPEN",
+    "order_timestamp": "2026-12-01 10:32:11", "exchange_timestamp": "2026-12-01 10:32:12",
+    "variety": "regular", "exchange": "NSE", "tradingsymbol": "INFY",
+    "instrument_token": 408065, "order_type": "LIMIT", "transaction_type": "BUY",
+    "validity": "DAY", "product": "CNC", "quantity": 12.0, "disclosed_quantity": 0,
+    "price": 1456.5, "trigger_price": 0, "average_price": 1456.5,
+    "filled_quantity": 3.125, "pending_quantity": 8.875, "cancelled_quantity": 0,
+}
+ORDER_BOOK = [
+    EXAMPLE_ORDER,
+    {**EXAMPLE_ORDER, "order_id": "O-1", "order_timestamp": "2026-12-01 09:25:09",
+     "tradingsymbol": "TCS", "exchange": "BSE", "transaction_type": "SELL", "status": "COMPLETE",
+     "quantity": 2, "filled_quantity": 2, "pending_quantity": 0},
+    {**EXAMPLE_ORDER, "order_id": "O-5", "order_timestamp": "2026-12-01 12:00:00",
+     "status": "CANCELLED", "filled_quantity": 0, "pending_quantity": 0, "cancelled_quantity": 12},
+    {**EXAMPLE_ORDER, "order_id": "O-2", "order_timestamp": "2026-12-01 09:59:30",
+     "status": "REJECTED", "exchange_timestamp": None, "filled_quantity": 0, "pending_quantity": 0},
+    {**EXAMPLE_ORDER, "order_id": "O-4", "order_timestamp": "2026-12-01 11:01:02",
+     "status": "REVIEW In Progress", "filled_quantity": 0, "pending_quantity": 12},
+]
+ORDERS_MODES = ((), ("--json",))
 HOLDINGS_MODES = ((), ("--json",), ("--details",), ("--details", "--json"))
 EXAMPLE_HOLDING = {
     "tradingsymbol": "INFY", "exchange": "NSE", "instrument_token": 408065,
@@ -688,6 +710,143 @@ class AuthProcessTests(unittest.TestCase):
         logout = self.run_auth("logout")
         self.assertEqual(logout.returncode, 0)
         self.assertEqual(logout.stdout, b"No Kite Session is saved.\n")
+
+    def run_orders(self, *flags):
+        return subprocess.run([self.executable, "orders", *flags], cwd=self.state,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    def assert_orders_request(self):
+        self.assertEqual(self.kite_requests(), [{
+            "method": "GET",
+            "url": "https://api.kite.trade/orders",
+            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }])
+
+    def assert_orders_failure(self, result, diagnostic):
+        self.assert_hidden(result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(diagnostic, result.stderr)
+
+    def test_orders_table_keeps_kite_order_and_shows_placement_and_fills(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": ORDER_BOOK})
+
+        result = self.run_orders()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        self.assertEqual([re.split(r" {2,}", line.strip()) for line in result.stdout.decode().splitlines()], [
+            ["Order ID", "Placement Time", "Symbol", "Exchange", "Side", "Status", "Qty", "Filled Qty"],
+            ["O-3", "2026-12-01 10:32:11", "INFY", "NSE", "BUY", "OPEN", "12", "3.125"],
+            ["O-1", "2026-12-01 09:25:09", "TCS", "BSE", "SELL", "COMPLETE", "2", "2"],
+            ["O-5", "2026-12-01 12:00:00", "INFY", "NSE", "BUY", "CANCELLED", "12", "0"],
+            ["O-2", "2026-12-01 09:59:30", "INFY", "NSE", "BUY", "REJECTED", "12", "0"],
+            ["O-4", "2026-12-01 11:01:02", "INFY", "NSE", "BUY", "REVIEW In Progress", "12", "0"],
+        ])
+        self.assert_hidden(result.stdout)
+        self.assert_orders_request()
+        self.assert_saved_session()
+
+    def test_orders_json_returns_the_eight_fields_in_kite_order(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": ORDER_BOOK})
+
+        result = self.run_orders("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        first = {
+            "orderID": "O-3", "orderTimestamp": "2026-12-01 10:32:11", "tradingSymbol": "INFY",
+            "exchange": "NSE", "transactionType": "BUY", "status": "OPEN",
+            "quantity": 12, "filledQuantity": 3.125,
+        }
+        orders = json.loads(result.stdout)
+        self.assertEqual(orders, [
+            first,
+            {**first, "orderID": "O-1", "orderTimestamp": "2026-12-01 09:25:09",
+             "tradingSymbol": "TCS", "exchange": "BSE", "transactionType": "SELL",
+             "status": "COMPLETE", "quantity": 2, "filledQuantity": 2},
+            {**first, "orderID": "O-5", "orderTimestamp": "2026-12-01 12:00:00",
+             "status": "CANCELLED", "filledQuantity": 0},
+            {**first, "orderID": "O-2", "orderTimestamp": "2026-12-01 09:59:30",
+             "status": "REJECTED", "filledQuantity": 0},
+            {**first, "orderID": "O-4", "orderTimestamp": "2026-12-01 11:01:02",
+             "status": "REVIEW In Progress", "filledQuantity": 0},
+        ])
+        for order in orders:
+            for field in ("quantity", "filledQuantity"):
+                self.assertIn(type(order[field]), (int, float))
+        self.assert_hidden(result.stdout)
+        self.assert_orders_request()
+        self.assert_saved_session()
+
+    def test_orders_reports_an_empty_order_book_in_both_modes(self):
+        self.save_session()
+        for flags, expected in (((), b"No orders found for today.\n"), (("--json",), b"[]\n")):
+            with self.subTest(flags=flags):
+                self.set_kite_response({"status": "success", "data": []})
+
+                result = self.run_orders(*flags)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, b"")
+                self.assert_orders_request()
+
+    def test_orders_help_describes_the_command_and_json_flag(self):
+        result = self.run_orders("--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        self.assertIn(b"Show today's Orders.", result.stdout)
+        self.assertIn(b"--json", result.stdout)
+
+    def test_orders_prompts_sign_in_without_a_kite_session(self):
+        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.set_kite_response({"status": "success", "data": []})
+        for flags in ORDERS_MODES:
+            with self.subTest(flags=flags):
+                result = self.run_orders(*flags)
+
+                self.assert_orders_failure(result, b"unaru auth login")
+                self.assertEqual(self.kite_requests(), [])
+                self.assertFalse((self.state / "access-token").exists())
+                self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
+
+    def test_orders_prompts_sign_in_when_kite_rejects_the_session(self):
+        self.save_session()
+        for flags in ORDERS_MODES:
+            with self.subTest(flags=flags):
+                self.set_kite_response({
+                    "status": "error", "error_type": "TokenException",
+                    "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+                }, status=403)
+
+                result = self.run_orders(*flags)
+
+                self.assert_orders_failure(result, b"unaru auth login")
+                self.assert_orders_request()
+                self.assert_saved_session()
+
+    def test_orders_sanitizes_other_kite_failures_and_keeps_the_session(self):
+        self.save_session()
+        outage = {
+            "status": "error", "error_type": "NetworkException",
+            "message": f"Unavailable for {API_SECRET.decode()}",
+        }
+        malformed_order_book = {"status": "success", "data": [{"order_id": ACCESS_TOKEN.decode()}]}
+        for status, body in ((503, outage), (403, {"message": "Forbidden"}), (200, malformed_order_book)):
+            for flags in ORDERS_MODES:
+                with self.subTest(flags=flags, status=status):
+                    self.set_kite_response(body, status=status)
+
+                    result = self.run_orders(*flags)
+
+                    self.assert_orders_failure(result, b"Could not load Orders from Kite. Try again.")
+                    self.assertNotIn(b"unaru auth login", result.stderr)
+                    self.assert_orders_request()
+                    self.assert_saved_session()
 
 
 if __name__ == "__main__":

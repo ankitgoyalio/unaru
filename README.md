@@ -194,6 +194,34 @@ An empty account exits successfully and prints `[]` in either JSON mode or
 `No equity holdings found.` in either terminal mode. On failure, the command
 exits nonzero, leaves stdout empty, and writes a sanitized diagnostic to stderr.
 
+## View today's Orders
+
+```sh
+.build/release/unaru orders
+.build/release/unaru orders --json
+```
+
+`orders` uses your saved Kite Session to fetch today's order book. The terminal
+table and JSON array contain the same Orders in the sequence Kite returns them.
+Placement times and statuses appear as supplied by Kite. Table quantities omit
+unnecessary trailing zeros.
+
+| Table column | JSON field | JSON type | Meaning |
+| --- | --- | --- | --- |
+| Order ID | `orderID` | String | Order identifier |
+| Placement Time | `orderTimestamp` | String | Placement timestamp |
+| Symbol | `tradingSymbol` | String | Trading symbol |
+| Exchange | `exchange` | String | Exchange |
+| Side | `transactionType` | String | Buy or sell side reported by Kite |
+| Status | `status` | String | Current status reported by Kite |
+| Qty | `quantity` | Number | Requested quantity |
+| Filled Qty | `filledQuantity` | Number | Filled quantity |
+
+An empty order book exits successfully and prints `No orders found for today.`
+in the terminal or `[]` with `--json`. On failure, the command exits nonzero
+with empty stdout and a diagnostic on stderr. If your session is missing or
+Kite rejects it, run `unaru auth login`.
+
 ## Check and format Swift code before committing
 
 From the package root, install the tools and copy the pre-commit hook into your
