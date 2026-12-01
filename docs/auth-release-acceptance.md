@@ -1,9 +1,11 @@
-# macOS Auth release acceptance
+# macOS release acceptance
 
-Live acceptance is pending. Before tagging v0.1, run this checklist on the
-release candidate with an operator-owned Kite Connect Application.
+Before tagging a release, run this checklist on the candidate with an
+operator-owned Kite Connect Application. Acceptance applies to the candidate
+recorded in the result. [Issue #7](https://github.com/ankitgoyalio/unaru/issues/7#issuecomment-7298981230)
+records the earlier Keychain flow.
 
-## Run the checklist
+## Verify Auth
 
 Use an interactive macOS login with a browser on the same Mac. A dedicated macOS
 user and a dedicated operator-owned Kite Connect Application isolate the run
@@ -45,14 +47,35 @@ setup and sign-in.
 7. Repeat login with a browser on another device and no tunnel. Copy the full
    callback URL from the browser address bar and paste it into the same Unaru
    terminal. Confirm the paste is hidden and the CLI reports sign-in success.
-   Run status and logout again to confirm the session works and clean it up.
+   Run status again and keep the session active for the read checks below.
 
 In Fish, run `echo $status` immediately after each command whose exit code you
 want to record. In Bash or Zsh, use `echo $?`.
 
+## Verify read commands
+
+With the candidate's Kite Session active, run the smoke check from the checkout.
+It verifies terminal output and JSON schemas for holdings (summary and details),
+positions, funds, and orders, and checks that the session file stays unchanged.
+It prints only pass/fail results and exits nonzero on a failure.
+
+```sh
+python3 scripts/check-live-reads.py .build/release/unaru
+```
+
+In your private terminal, compare representative results with Kite using the
+[read commands in the README](../README.md#view-available-funds-and-used-margin).
+For Holdings, compare symbol, exchange, quantity, and T1 quantity. For
+Positions, compare the net view. For Funds, compare available funds and used
+margin by segment. For Orders, compare today's order IDs, statuses, and filled
+quantities. If a view is empty, confirm it is also empty in Kite and record that
+the check used an empty view. Run `auth status` again to confirm the session is
+still active, then run `auth logout` to clean up.
+
 ## Record the outcome
 
-Record the date, candidate commit SHA, macOS and Swift versions, and a pass,
+Record the date, candidate commit SHA, release executable SHA-256
+(`shasum -a 256 .build/release/unaru`), macOS and Swift versions, and a pass,
 fail, or pending result for each row. Include observed exit codes where
 applicable and a short sanitized description for any failed or pending step.
 
@@ -64,9 +87,12 @@ applicable and a short sanitized description for any failed or pending step.
 | Pasted callback | Hidden input from a browser on another device and CLI sign-in exit code |
 | Live status | Exit code and whether both login and status matched the expected Zerodha user ID |
 | Logout | First logout exit code and confirmation, subsequent signed-out status and its nonzero exit code, and repeated logout exit code |
+| Read commands | Smoke check summary and exit code, private comparisons with Kite, and active status after the checks |
 
 Use the bare registered Redirect URL in the record. Keep API credentials,
 Zerodha sign-in details, user IDs, tokens, and the per-attempt value out of the
-record. Omit full browser URLs, screenshots, and raw browser or terminal logs.
-Attach the sanitized result to [issue #7](https://github.com/ankitgoyalio/unaru/issues/7)
-before tagging v0.1. If a step remains pending or fails, keep the release gate open.
+record. Omit account rows, full browser URLs, screenshots, and raw browser or
+terminal logs. Post the sanitized result in the GitHub issue tracking live
+acceptance for this candidate. If the release has no acceptance issue, create
+one and include the candidate commit SHA. Keep the release gate open while any
+check is pending or failing.

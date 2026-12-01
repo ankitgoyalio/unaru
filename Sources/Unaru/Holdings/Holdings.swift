@@ -96,7 +96,6 @@ struct Holdings: AsyncParsableCommand {
     }
 }
 
-/// The seven fields shared by the default table and the documented JSON summary.
 struct HoldingSummary: Encodable {
     let tradingSymbol: String
     let exchange: String

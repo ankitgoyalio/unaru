@@ -1,28 +1,9 @@
 import argparse
-from datetime import date
 import os
 from pathlib import Path
-import re
 import subprocess
 
-
-def has_valid_header(path, source, copyright_notice):
-    lines = source.splitlines()[:9]
-    if lines[:4] != ["//", f"//  {path.name}", "//  Unaru", "//"]:
-        return False
-    if lines[5:] != ["//", f"//  {copyright_notice}", "//", ""]:
-        return False
-
-    creation = re.fullmatch(
-        r"//  Created by \S(?:.*\S)? on ([0-9]{4}/[0-9]{2}/[0-9]{2})\.", lines[4]
-    )
-    if creation is None:
-        return False
-    try:
-        date.fromisoformat(creation[1].replace("/", "-"))
-    except ValueError:
-        return False
-    return True
+from swift_headers import copyright_notice, has_valid_header
 
 
 def staged_files(root):
@@ -57,15 +38,12 @@ def main():
             return subprocess.check_output(["git", "show", f":{path}"], cwd=root, encoding="utf-8")
         return (root / path).read_text(encoding="utf-8")
 
-    license_lines = read_source(Path("LICENSE")).splitlines()
-    copyright_notice = next(
-        (line for line in license_lines if line.startswith("Copyright (c) ")), None
-    )
-    if copyright_notice is None:
+    notice = copyright_notice(read_source(Path("LICENSE")))
+    if notice is None:
         print("LICENSE: error: Could not find the copyright notice for Swift headers.")
         return 1
 
-    invalid_files = [path for path in swift_files if not has_valid_header(path, read_source(path), copyright_notice)]
+    invalid_files = [path for path in swift_files if not has_valid_header(path, read_source(path), notice)]
     for path in invalid_files:
         print(f"{path}:1: error: Missing or invalid Unaru file header.")
     print(f"Checked {len(swift_files)} Swift headers. {len(invalid_files)} invalid.")

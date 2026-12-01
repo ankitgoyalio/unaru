@@ -10,7 +10,6 @@
 import Darwin
 import Foundation
 
-/// Reads hidden terminal input without the macOS canonical line length limit.
 struct KiteCallbackInput {
     private static let maxURLBytes = 8192
     private let savedSettings: termios

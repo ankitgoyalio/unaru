@@ -1,13 +1,13 @@
 #!/bin/sh
 set -eu
 
-# Git clients launched outside a shell may omit Homebrew from PATH.
 export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
 
-if ! command -v swiftformat >/dev/null || ! command -v git-format-staged >/dev/null || ! command -v python3 >/dev/null; then
-    echo 'Install the pre-commit tools with: brew install swiftformat git-format-staged python' >&2
+if ! command -v swiftformat >/dev/null || ! command -v git-format-staged >/dev/null || ! test -x .build/comment-lint/bin/python; then
+    echo 'Set up SwiftFormat and comment lint as described in README.md under Development checks.' >&2
     exit 1
 fi
 
-python3 scripts/check-swift-headers.py --staged
+.build/comment-lint/bin/python scripts/check-swift-headers.py --staged
+.build/comment-lint/bin/python scripts/check-comments.py --base HEAD --staged
 exec git-format-staged --formatter 'swiftformat stdin --stdin-path {}' '*.swift'

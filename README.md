@@ -238,33 +238,63 @@ in the terminal or `[]` with `--json`. On failure, the command exits nonzero
 with empty stdout and a diagnostic on stderr. If your session is missing or
 Kite rejects it, run `unaru auth login`.
 
-## Check and format Swift code before committing
+## Development checks
 
-From the package root, install the tools and copy the pre-commit hook into your
-clone. The commands below use Fish.
-
-```fish
-brew install swiftformat git-format-staged python
-set hook_path (git rev-parse --git-path hooks/pre-commit)
-if not test -e "$hook_path"
-    install -m 755 .githooks/pre-commit "$hook_path"
-end
-```
-
-If you already installed this project's hook, refresh it with
-`install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
-integrate both commands from `.githooks/pre-commit`. The hook checks staged
-Swift headers and formats staged Swift files while preserving unstaged edits.
-
-GitHub Actions checks headers and runs SwiftFormat 0.64.7 on pull requests and
-pushes to `main`. Run the same checks from the package root:
+From the package root on macOS, run the Swift and CLI process suites in order.
+Both suites use the registered Auth callback port. The process suite builds a
+disposable CLI with Kite fixtures and temporary Auth state.
 
 ```sh
+swift test
+python3 Tests/AuthProcess/run.py
+```
+
+The macOS CI job runs both suites in that order. For one command's process
+fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
+command name.
+
+### Inspect the pinned Kite SDK
+
+Read the `swiftkiteconnect` pin in [`Package.resolved`](Package.resolved) for
+the exact SDK revision. Run `swift package resolve` to populate
+`.build/checkouts/swiftkiteconnect`, then inspect its `Sources/KiteConnect/`
+directory. If SwiftPM reports that the SDK revision differs from its previously
+recorded fingerprint, retry with a worktree-local security directory and the
+resolved dependency versions:
+
+```sh
+swift build --security-path .build/security --only-use-versions-from-resolved-file
+```
+
+Use the same flags with `swift test` or a release build when the fingerprint
+error affects those commands. The process runner already uses `.build/security`.
+
+### Lint comments and format Swift code
+
+Keep implementation decisions in [ADRs](docs/adr/). The comment check allows
+existing comments at their current paths and rejects new or edited comments.
+Deleting a comment removes its allowance when the change merges. The rule
+exempts valid Swift file headers, shell shebangs, the SwiftPM tools-version
+directive, and `.gitignore` comments.
+
+Set up the comment checker from the package root and run the local checks:
+
+```sh
+python3 -m venv .build/comment-lint
+.build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
 python3 scripts/check-swift-headers.py
+.build/comment-lint/bin/python scripts/check-comments.py --base origin/main
 swiftformat --lint Package.swift Sources Tests
 ```
 
-Swift files in `Sources` and `Tests` start with a header such as:
+Use `--inventory` to list existing comments or omit `--base` for a strict check.
+CI uses the PR base commit or the pre-push commit on `main`. The checker covers
+Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
+GitHub workflows, and comments in lint configuration files.
+
+Swift files in `Sources` and `Tests` start with the following header and a blank
+line. Use the actual filename, author, and creation date (`YYYY/MM/DD`) and
+the copyright notice from [LICENSE](LICENSE).
 
 ```swift
 //
@@ -278,11 +308,27 @@ Swift files in `Sources` and `Tests` start with a header such as:
 
 ```
 
-Use the actual filename, author, and creation date (`YYYY/MM/DD`) and the
-copyright notice from [LICENSE](LICENSE). Leave a blank line after the header.
-`Package.swift` starts with its Swift tools-version directive.
+To repeat the audit, use the [delete-comment skill](.agents/skills/delete-comment/SKILL.md).
+
+To install the pre-commit hook, run the following in Fish after setting up the
+comment checker:
+
+```fish
+brew install swiftformat git-format-staged
+set hook_path (git rev-parse --git-path hooks/pre-commit)
+if not test -e "$hook_path"
+    install -m 755 .githooks/pre-commit "$hook_path"
+end
+```
+
+If you already installed this project's hook, refresh it with
+`install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
+integrate the checks from `.githooks/pre-commit`. The hook checks Swift headers
+and comments in staged files and formats staged Swift code while preserving
+unstaged edits.
 
 ## Release acceptance
 
-Follow the [macOS Auth acceptance checklist](docs/auth-release-acceptance.md)
-and record the live result before tagging v0.1.
+Follow the [macOS release acceptance checklist](docs/auth-release-acceptance.md)
+to verify Auth and the read commands against Kite and record the result for the
+candidate before tagging.

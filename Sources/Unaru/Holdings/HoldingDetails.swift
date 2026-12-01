@@ -23,7 +23,6 @@ struct HoldingDetails: Encodable {
 
     func encode(to encoder: any Encoder) throws {
         try HoldingSummary(holding).encode(to: encoder)
-        // Encoding the optionals directly keeps their keys present with null values.
         var fields = encoder.container(keyedBy: CodingKeys.self)
         try fields.encode(holding.isin, forKey: .isin)
         try fields.encode(holding.dayChange, forKey: .dayChange)

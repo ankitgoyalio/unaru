@@ -8,4 +8,6 @@ The paste prompt requires an interactive terminal. If Unaru cannot listen on the
 
 An invalid or stale paste leaves the attempt open within its original five-minute window. Control-C cancels the attempt. If Kite rejects the token exchange after a valid callback, the operator starts a fresh login.
 
+The hidden prompt reads in noncanonical mode because macOS canonical input can discard callback URLs longer than 1,023 bytes. The process suite exercises a longer valid URL by adding a query parameter. The printed sign-in link necessarily contains the application’s public API key. Privacy checks permit the key on that line and still check the rest of the output and the Request Token.
+
 The operator-owned Kite Connect Application and registered loopback redirect follow the existing decision. Token storage is local to the Mac running Unaru. [Operator-owned applications and loopback redirect](0001-use-operator-owned-kite-applications.md) · [Local credential and session storage](0003-store-auth-state-in-the-operators-home.md)

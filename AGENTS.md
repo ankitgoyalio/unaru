@@ -16,7 +16,12 @@ This repo uses a single-context layout. Before working on domain concepts or arc
   `Status/`, and `Logout/`. The setup wizard is in `Setup/` and the browser
   callback listener is in `Login/`. Put code used by multiple Auth commands
   in `Shared/`.
-- **Auth tests** mirror the command folders under `Tests/UnaruTests/Auth/`.
-  Cross-command process tests live in `Tests/AuthProcess/`. Run
-  `python3 Tests/AuthProcess/run.py` separately from `swift test` because both
-  use the registered callback port.
+- **Read commands** live in their own folders under `Sources/Unaru/`. They share
+  `Auth/Shared/SavedSessionRead.swift`, `Auth/Shared/KiteSessionClient.swift`,
+  and `ReadCommandOutput.swift`.
+- **Tests** mirror the Auth command folders under `Tests/UnaruTests/Auth/`.
+  Auth and read-command fixtures run through `Tests/AuthProcess/run.py`. For a
+  focused run, use `python3 Tests/AuthProcess/run.py -k holdings`. Run the process
+  suite after `swift test` because both use the registered callback port.
+- **Development checks** and pinned SDK troubleshooting are in
+  [Development checks](README.md#development-checks).

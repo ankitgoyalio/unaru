@@ -169,7 +169,6 @@ struct FileAuthStore: AuthStore {
               metadata.st_mode & S_IFMT == kind, metadata.st_mode & 0o077 == 0
         else { return false }
         if let acl = acl_get_fd_np(descriptor, ACL_TYPE_EXTENDED) {
-            // An ACL can grant access beyond the POSIX mode bits.
             acl_free(UnsafeMutableRawPointer(acl))
             return false
         }

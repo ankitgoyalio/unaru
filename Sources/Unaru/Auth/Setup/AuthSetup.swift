@@ -65,7 +65,6 @@ extension Auth {
             guard argv.allSatisfy({ $0 != nil }) else { return false }
             argv.append(nil)
 
-            // Inherit the foreground process group so Bash can read the terminal.
             var pid: pid_t = 0
             guard posix_spawn(&pid, arguments[0], nil, nil, &argv, environ) == 0 else { return false }
 

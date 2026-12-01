@@ -64,7 +64,6 @@ struct SetupTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        // Intercept the template's browser launch without opening an external page.
         let launch = directory.appendingPathComponent("launch")
         for opener in ["wslview", "explorer.exe", "xdg-open", "open"] {
             let executable = directory.appendingPathComponent(opener)

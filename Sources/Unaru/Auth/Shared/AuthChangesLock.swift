@@ -10,8 +10,6 @@
 import Darwin
 import Foundation
 
-/// Hold across each Auth command, including Kite requests and browser sign-in.
-/// A delayed response for an older session must never clear a newer token.
 struct AuthChangesLock {
     private let descriptor: Int32
 
