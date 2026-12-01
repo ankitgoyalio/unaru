@@ -148,6 +148,151 @@ class AuthProcessTests(unittest.TestCase):
         for credential in (API_KEY, API_SECRET, ACCESS_TOKEN):
             self.assertTrue(credential not in output, "A disposable credential appeared in output")
 
+    def run_positions(self, *flags):
+        return subprocess.run([self.executable, "positions", *flags], cwd=self.state,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    def assert_positions_request(self):
+        self.assertEqual(self.kite_requests(), [{
+            "method": "GET",
+            "url": "https://api.kite.trade/portfolio/positions",
+            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }])
+
+    def set_position_views(self, *, empty_net=False):
+        short = {
+            "tradingsymbol": "TCS", "exchange": "NSE", "instrument_token": 2953217,
+            "product": "MIS", "quantity": -3, "overnight_quantity": 0, "multiplier": 1,
+            "average_price": 250.12345, "close_price": 249, "last_price": 249.5,
+            "value": 750.37035, "pnl": 1.87035, "m2m": 1.87035,
+            "unrealised": 1.87035, "realised": 0,
+            "buy_quantity": 0, "buy_price": 0, "buy_value": 0, "buy_m2m": 0,
+            "sell_quantity": 3, "sell_price": 250.12345, "sell_value": 750.37035,
+            "sell_m2m": 750.37035, "day_buy_quantity": 0, "day_buy_price": 0,
+            "day_buy_value": 0, "day_sell_quantity": 3, "day_sell_price": 250.12345,
+            "day_sell_value": 750.37035,
+        }
+        closed = {
+            **short, "tradingsymbol": "INFY", "exchange": "BSE", "product": "CNC",
+            "quantity": 0, "average_price": 0, "last_price": 1500, "pnl": -7.2,
+        }
+        long = {
+            **short, "product": "NRML", "quantity": 6, "average_price": 248, "pnl": 9,
+        }
+        day_only = {**short, "tradingsymbol": "SBIN"}
+        self.set_kite_response({
+            "status": "success", "data": {"net": [] if empty_net else [short, closed, long], "day": [day_only]},
+        })
+
+    def test_positions_table_shows_net_rows_in_kite_order_including_closed_positions(self):
+        self.save_session()
+        self.set_position_views()
+
+        result = self.run_positions()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        header, *rows = result.stdout.decode().splitlines()
+        self.assertEqual(re.split(r" {2,}", header), [
+            "Symbol", "Exchange", "Product", "Qty", "Avg Price", "Last Price", "P&L",
+        ])
+        self.assertEqual([row.split() for row in rows], [
+            ["TCS", "NSE", "MIS", "-3", "250.12345", "249.50", "1.87035"],
+            ["INFY", "BSE", "CNC", "0", "0.00", "1500.00", "-7.20"],
+            ["TCS", "NSE", "NRML", "6", "248.00", "249.50", "9.00"],
+        ])
+        self.assert_positions_request()
+        self.assert_saved_session()
+
+    def test_positions_json_preserves_the_net_rows_and_numeric_types(self):
+        self.save_session()
+        self.set_position_views()
+
+        result = self.run_positions("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        positions = json.loads(result.stdout)
+        self.assertEqual(positions, [
+            {"tradingSymbol": "TCS", "exchange": "NSE", "product": "MIS", "quantity": -3,
+             "averagePrice": 250.12345, "lastPrice": 249.5, "pnl": 1.87035},
+            {"tradingSymbol": "INFY", "exchange": "BSE", "product": "CNC", "quantity": 0,
+             "averagePrice": 0, "lastPrice": 1500, "pnl": -7.2},
+            {"tradingSymbol": "TCS", "exchange": "NSE", "product": "NRML", "quantity": 6,
+             "averagePrice": 248, "lastPrice": 249.5, "pnl": 9},
+        ])
+        for position in positions:
+            self.assertIs(type(position["quantity"]), int)
+            for field in ("averagePrice", "lastPrice", "pnl"):
+                self.assertIn(type(position[field]), (int, float))
+        self.assert_positions_request()
+        self.assert_saved_session()
+
+    def test_positions_reports_an_empty_net_view_even_with_day_activity(self):
+        self.save_session()
+        for flags, expected in (((), b"No net positions found.\n"), (("--json",), b"[]\n")):
+            with self.subTest(flags=flags):
+                self.set_position_views(empty_net=True)
+
+                result = self.run_positions(*flags)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, b"")
+                self.assert_positions_request()
+
+    def test_positions_help_describes_the_command_and_json_option(self):
+        result = self.run_positions("--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        self.assertIn(b"Show your Net Positions.", result.stdout)
+        self.assertIn(b"--json", result.stdout)
+
+    def test_positions_prompts_sign_in_without_making_a_request_when_signed_out(self):
+        credentials = self.state / "credentials.json"
+        credentials.write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.set_position_views()
+
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                result = self.run_positions(*flags)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"unaru auth login", result.stderr)
+                self.assert_hidden(result.stderr)
+                self.assertEqual(self.kite_requests(), [])
+                self.assertFalse((self.state / "access-token").exists())
+                self.assertEqual(json.loads(credentials.read_text()), APPLICATION_CREDENTIALS)
+
+    def test_positions_sanitizes_kite_failures_and_preserves_the_session(self):
+        self.save_session()
+        secret_message = f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()} with {API_SECRET.decode()}"
+        rejection = {"status": "error", "error_type": "TokenException", "message": secret_message}
+        outage = {"status": "error", "error_type": "NetworkException", "message": secret_message}
+        cases = (
+            (403, rejection, b"unaru auth login"),
+            (503, outage, b"Try again"),
+            (403, {"message": secret_message}, b"Try again"),
+            (200, {"status": "success", "data": {"net": secret_message}}, b"Try again"),
+        )
+        for status, body, diagnostic in cases:
+            for flags in ((), ("--json",)):
+                with self.subTest(status=status, flags=flags, error_type=body.get("error_type")):
+                    self.set_kite_response(body, status=status)
+
+                    result = self.run_positions(*flags)
+
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertIn(diagnostic, result.stderr)
+                    if diagnostic == b"Try again":
+                        self.assertNotIn(b"unaru auth login", result.stderr)
+                    self.assert_hidden(result.stderr)
+                    self.assert_positions_request()
+                    self.assert_saved_session()
+
     def test_holdings_displays_kite_values_with_an_authenticated_request(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})

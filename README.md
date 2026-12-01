@@ -89,6 +89,36 @@ already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
 
+## View Net Positions
+
+```sh
+.build/release/unaru positions
+.build/release/unaru positions --json
+```
+
+The command uses your saved Kite Session to read Net Positions in Kite's
+returned order, including zero-quantity rows with reported P&L. The table and
+JSON array contain the same rows and fields.
+
+| Table column | JSON field | JSON type | Meaning |
+| --- | --- | --- | --- |
+| Symbol | `tradingSymbol` | String | Trading symbol reported by Kite |
+| Exchange | `exchange` | String | Exchange reported by Kite |
+| Product | `product` | String | Trading product reported by Kite |
+| Qty | `quantity` | Integer number | Signed net quantity |
+| Avg Price | `averagePrice` | Number | Average price reported by Kite |
+| Last Price | `lastPrice` | Number | Last traded price |
+| P&L | `pnl` | Number | Profit or loss reported by Kite |
+
+The table shows prices and P&L with at least two decimal places. JSON keeps
+those values numeric and preserves their precision independently of the table.
+An empty net view exits successfully and prints `No net positions found.` or
+`[]` with `--json`.
+
+Failures exit nonzero with empty stdout and a diagnostic on stderr. If the
+session is missing or Kite rejects it, run `unaru auth login` and try again.
+The command leaves your saved session intact.
+
 ## View Equity Holdings
 
 ```sh
