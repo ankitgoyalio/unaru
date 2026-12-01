@@ -89,6 +89,33 @@ already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
 
+## View Available Funds and Used Margin
+
+```sh
+.build/release/unaru funds
+.build/release/unaru funds --json
+```
+
+Both modes use your saved Kite Session. The table lists Segment, Enabled,
+Available Funds, and Used Margin, with at least two decimal places for amounts.
+Equity appears first. Commodity follows when Kite returns it. Disabled segments
+show their reported balances.
+
+With `--json`, stdout contains an array in the same order with the following
+fields per segment. Amounts retain Kite's numeric values independently of table
+formatting.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `segment` | String | `equity` or `commodity` |
+| `enabled` | Boolean | Whether Kite reports the segment as enabled |
+| `availableFunds` | Number | Net trading balance reported by Kite |
+| `usedMargin` | Number | Total margin used, reported as `utilised.debits` by Kite |
+
+On failure, the command exits nonzero, leaves stdout empty, and writes a
+sanitized diagnostic to stderr. If the session is missing or rejected, run
+`unaru auth login`.
+
 ## View Equity Holdings
 
 ```sh

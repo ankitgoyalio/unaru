@@ -161,6 +161,156 @@ class AuthProcessTests(unittest.TestCase):
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
+    def run_funds(self, *flags):
+        return subprocess.run([self.executable, "funds", *flags], cwd=self.state,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    def assert_funds_request(self):
+        self.assertEqual(self.kite_requests(), [{
+            "method": "GET",
+            "url": "https://api.kite.trade/user/margins",
+            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }])
+
+    def set_funds_response(self, *, include_commodity):
+        equity = {
+            "enabled": True, "net": 99725.05,
+            "available": {
+                "adhoc_margin": 0, "cash": 245431.60, "opening_balance": 0,
+                "collateral": 0, "intraday_payin": 0,
+            },
+            "utilised": {
+                "debits": 106716.2345, "exposure": 0, "m2m_realised": 0,
+                "m2m_unrealised": 0, "option_premium": 0, "payout": 0, "span": 101989,
+                "holding_sales": 0, "turnover": 0, "liquid_collateral": 0,
+                "stock_collateral": 0, "delivery": 0,
+            },
+        }
+        data = {}
+        if include_commodity:
+            data["commodity"] = {
+                **equity, "enabled": False, "net": 1500,
+                "utilised": {**equity["utilised"], "debits": 25.5},
+            }
+        data["equity"] = equity
+        self.set_kite_response({"status": "success", "data": data})
+
+    def test_funds_table_shows_net_balance_and_debits_for_each_segment(self):
+        self.save_session()
+        self.set_funds_response(include_commodity=True)
+
+        result = self.run_funds()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        header, equity, commodity = result.stdout.decode().splitlines()
+        self.assertEqual(re.split(r" {2,}", header), ["Segment", "Enabled", "Available Funds", "Used Margin"])
+        self.assertEqual(equity.split(), ["equity", "Yes", "99725.05", "106716.2345"])
+        self.assertEqual(commodity.split(), ["commodity", "No", "1500.00", "25.50"])
+        self.assert_funds_request()
+        self.assert_saved_session()
+
+    def test_funds_json_preserves_types_and_reported_values(self):
+        self.save_session()
+        self.set_funds_response(include_commodity=True)
+
+        result = self.run_funds("--json")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        balances = json.loads(result.stdout)
+        self.assertEqual(balances, [
+            {"segment": "equity", "enabled": True, "availableFunds": 99725.05, "usedMargin": 106716.2345},
+            {"segment": "commodity", "enabled": False, "availableFunds": 1500, "usedMargin": 25.5},
+        ])
+        for balance in balances:
+            self.assertIsInstance(balance["enabled"], bool)
+        self.assert_funds_request()
+        self.assert_saved_session()
+
+    def test_funds_only_shows_equity_when_commodity_is_absent(self):
+        self.save_session()
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                self.set_funds_response(include_commodity=False)
+
+                result = self.run_funds(*flags)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, b"")
+                if flags:
+                    self.assertEqual(json.loads(result.stdout), [
+                        {"segment": "equity", "enabled": True, "availableFunds": 99725.05,
+                         "usedMargin": 106716.2345},
+                    ])
+                else:
+                    _, equity = result.stdout.decode().splitlines()
+                    self.assertEqual(equity.split(), ["equity", "Yes", "99725.05", "106716.2345"])
+                self.assert_funds_request()
+
+    def assert_funds_failure(self, result, diagnostic):
+        self.assert_hidden(result.stdout + result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(diagnostic, result.stderr)
+
+    def test_funds_prompts_sign_in_without_making_a_request_when_signed_out(self):
+        credentials_file = self.state / "credentials.json"
+        credentials_file.write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.set_funds_response(include_commodity=False)
+
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                result = self.run_funds(*flags)
+
+                self.assert_funds_failure(result, b"unaru auth login")
+                self.assertEqual(self.kite_requests(), [])
+                self.assertFalse((self.state / "access-token").exists())
+                self.assertEqual(json.loads(credentials_file.read_text()), APPLICATION_CREDENTIALS)
+
+    def test_funds_directs_sign_in_for_a_rejected_kite_session_and_preserves_it(self):
+        self.save_session()
+        rejection = {
+            "status": "error",
+            "error_type": "TokenException",
+            "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                self.set_kite_response(rejection, status=403)
+
+                result = self.run_funds(*flags)
+
+                self.assert_funds_failure(result, b"unaru auth login")
+                self.assert_funds_request()
+                self.assert_saved_session()
+
+    def test_funds_reports_retryable_kite_failure_and_preserves_the_session(self):
+        self.save_session()
+        outage = {
+            "status": "error",
+            "error_type": "NetworkException",
+            "message": f"Unavailable for {API_SECRET.decode()}",
+        }
+        for flags in ((), ("--json",)):
+            with self.subTest(flags=flags):
+                self.set_kite_response(outage, status=503)
+
+                result = self.run_funds(*flags)
+
+                self.assert_funds_failure(result, b"Try again")
+                self.assertNotIn(b"unaru auth login", result.stderr)
+                self.assert_funds_request()
+                self.assert_saved_session()
+
+    def test_funds_help_lists_json_without_a_session(self):
+        result = self.run_funds("--help")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        self.assertIn(b"unaru funds", result.stdout)
+        self.assertIn(b"--json", result.stdout)
+
     def test_holdings_json_returns_the_seven_summary_fields(self):
         self.save_session()
         self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
