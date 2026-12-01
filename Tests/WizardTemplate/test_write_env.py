@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 import stat
 import subprocess
@@ -16,12 +15,12 @@ class WriteEnvironmentTests(unittest.TestCase):
         self.env_file = self.directory / ".env"
 
     def run_write(self):
-        library, stages, _ = TEMPLATE.read_text().partition("\nrun_wizard() {")
+        library, stages, _ = TEMPLATE.read_text().partition("\n# STAGES:")
         self.assertTrue(stages, "Could not locate the example wizard stages")
         return subprocess.run(
             ["/bin/bash", "-s", "--", str(self.env_file)],
             cwd=self.directory,
-            env={**os.environ, "PATH": f"{self.directory}:/usr/bin:/bin"},
+            env={"PATH": f"{self.directory}:/usr/bin:/bin"},
             input=library + '\nENV_FILE="$1"\nif write_env TOKEN "it\x27s new"; then exit 0; else exit 1; fi\n',
             text=True,
             capture_output=True,

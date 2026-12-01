@@ -240,16 +240,17 @@ Kite rejects it, run `unaru auth login`.
 
 ## Development checks
 
-From the package root on macOS, run the Swift and CLI process suites in order.
-Both suites use the registered Auth callback port. The process suite builds a
-disposable CLI with Kite fixtures and temporary Auth state.
+Run these checks from the package root on macOS. The Swift and CLI process
+suites use the same Auth callback port, so run them in sequence. The process
+suite builds a disposable CLI with Kite fixtures and temporary Auth state.
 
 ```sh
 swift test
 python3 Tests/AuthProcess/run.py
+python3 Tests/WizardTemplate/test_write_env.py
 ```
 
-The macOS CI job runs both suites in that order. For one command's process
+The macOS CI job runs these checks in that order. For one command's process
 fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
 command name.
 
