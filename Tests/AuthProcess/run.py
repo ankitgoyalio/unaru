@@ -1,4 +1,4 @@
-"""Build and exercise the Auth CLI with disposable store, Kite, and browser fixtures.
+"""Build and exercise the CLI with disposable Auth, Kite, and browser fixtures.
 
 Run with python3 Tests/AuthProcess/run.py on macOS, separately from swift test
 because both suites use the registered callback port.
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -25,6 +26,15 @@ BUSY = b"Another Unaru auth command is running."
 API_KEY = b"disposable-api-key"
 API_SECRET = b"disposable-api-secret"
 ACCESS_TOKEN = b"disposable-access-token"
+APPLICATION_CREDENTIALS = {"apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode()}
+EXAMPLE_HOLDING = {
+    "tradingsymbol": "INFY", "exchange": "NSE", "instrument_token": 408065,
+    "isin": "INE009A01021", "product": "CNC", "price": 0, "quantity": 12,
+    "used_quantity": 0, "t1_quantity": 3, "realised_quantity": 12,
+    "authorised_quantity": 0, "opening_quantity": 12,
+    "collateral_quantity": 0, "discrepancy": False, "average_price": 1456.2345,
+    "last_price": 1485.50, "close_price": 1475.00, "pnl": -16.75,
+}
 
 
 def read_chunk(fd, deadline):
@@ -76,6 +86,43 @@ class AuthProcessTests(unittest.TestCase):
     def command(self, name):
         return [self.executable, "auth", name]
 
+    def save_session(self):
+        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        (self.state / "access-token").write_bytes(ACCESS_TOKEN)
+
+    def set_kite_response(self, body, status=200):
+        (self.state / "kite-response.json").write_text(json.dumps({
+            "status": status, "body": json.dumps(body),
+        }))
+        (self.state / "kite-requests.jsonl").write_text("")
+
+    def kite_requests(self):
+        return [
+            json.loads(line)
+            for line in (self.state / "kite-requests.jsonl").read_text().splitlines()
+        ]
+
+    def run_holdings(self, *flags):
+        return subprocess.run([self.executable, "holdings", *flags], cwd=self.state,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=TIMEOUT)
+
+    def assert_holdings_request(self):
+        self.assertEqual(self.kite_requests(), [{
+            "method": "GET",
+            "url": "https://api.kite.trade/portfolio/holdings",
+            "authorization": f"token {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }])
+
+    def assert_holdings_failure(self, result, diagnostic):
+        self.assert_hidden(result.stdout + result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"")
+        self.assertIn(diagnostic, result.stderr)
+
+    def assert_saved_session(self):
+        self.assertEqual((self.state / "access-token").read_bytes(), ACCESS_TOKEN)
+        self.assertEqual(json.loads((self.state / "credentials.json").read_text()), APPLICATION_CREDENTIALS)
+
     def run_auth(self, name, stdin=subprocess.DEVNULL):
         # Prevent the setup wizard from finding a real browser opener.
         return subprocess.run(self.command(name), cwd=self.state, stdin=stdin,
@@ -85,13 +132,78 @@ class AuthProcessTests(unittest.TestCase):
         for credential in (API_KEY, API_SECRET, ACCESS_TOKEN):
             self.assertTrue(credential not in output, "A disposable credential appeared in output")
 
+    def test_holdings_displays_kite_values_with_an_authenticated_request(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": [EXAMPLE_HOLDING]})
+
+        result = self.run_holdings()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        header, row = result.stdout.decode().splitlines()
+        self.assertEqual(re.split(r" {2,}", header), [
+            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
+        ])
+        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+        self.assert_hidden(result.stdout)
+        self.assert_holdings_request()
+
+    def test_holdings_reports_an_empty_account(self):
+        self.save_session()
+        self.set_kite_response({"status": "success", "data": []})
+
+        result = self.run_holdings()
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"No equity holdings found.\n")
+        self.assertEqual(result.stderr, b"")
+        self.assert_holdings_request()
+
+    def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
+        (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
+        self.set_kite_response({"status": "success", "data": []})
+
+        result = self.run_holdings()
+
+        self.assert_holdings_failure(result, b"unaru auth login")
+        self.assertEqual(self.kite_requests(), [])
+
+    def test_holdings_prompts_sign_in_for_a_rejected_session_and_preserves_it(self):
+        self.save_session()
+        rejection = {
+            "status": "error",
+            "error_type": "TokenException",
+            "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
+        }
+        for body in (rejection, {"message": "Forbidden"}):
+            with self.subTest(has_error_type="error_type" in body):
+                self.set_kite_response(body, status=403)
+
+                result = self.run_holdings()
+
+                self.assert_holdings_failure(result, b"unaru auth login")
+                self.assert_holdings_request()
+                self.assert_saved_session()
+
+    def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
+        self.save_session()
+        self.set_kite_response({
+            "status": "error",
+            "error_type": "NetworkException",
+            "message": f"Unavailable for {API_SECRET.decode()}",
+        }, status=503)
+
+        result = self.run_holdings()
+
+        self.assert_holdings_failure(result, b"Try again")
+        self.assertNotIn(b"unaru auth login", result.stderr)
+        self.assert_holdings_request()
+        self.assert_saved_session()
+
     def test_pending_kite_response_excludes_other_auth_commands(self):
         for command in ("status", "logout"):
             with self.subTest(command=command):
-                (self.state / "credentials.json").write_text(json.dumps({
-                    "apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode(),
-                }))
-                (self.state / "access-token").write_bytes(ACCESS_TOKEN)
+                self.save_session()
                 with subprocess.Popen(self.command(command), cwd=self.state, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as pending:
                     try:
