@@ -172,43 +172,6 @@ private func sendCallback(_ query: String) async throws -> Int {
     return try #require((response as? HTTPURLResponse)?.statusCode)
 }
 
-final class MemoryAuthStore: AuthStore {
-    private var credentials: ApplicationCredentials?
-    private var accessToken: String?
-
-    func loadCredentials() throws -> ApplicationCredentials? {
-        credentials
-    }
-
-    func saveCredentials(_ credentials: ApplicationCredentials) throws {
-        self.credentials = credentials
-    }
-
-    func loadAccessToken() throws -> String? {
-        accessToken
-    }
-
-    func saveAccessToken(_ accessToken: String) throws {
-        self.accessToken = accessToken
-    }
-
-    func clearAccessToken() throws {
-        accessToken = nil
-    }
-}
-
-final class TestTerminal: AuthTerminal {
-    private(set) var output: [String] = []
-
-    func readCredentials() throws -> ApplicationCredentials {
-        ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret")
-    }
-
-    func write(_ message: String) {
-        output.append(message)
-    }
-}
-
 private final class KiteExchangeStub: URLProtocol, @unchecked Sendable {
     override class func canInit(with _: URLRequest) -> Bool {
         true

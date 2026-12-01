@@ -61,7 +61,8 @@ class AuthProcessTests(unittest.TestCase):
         tests = package / "Tests" / "UnaruTests"
         tests.mkdir(parents=True)
         (tests / "Placeholder.swift").touch()
-        shutil.copy(Path(__file__).with_name("AuthEnvironment.swift"), package / "Sources" / "Unaru")
+        auth_shared = package / "Sources" / "Unaru" / "Auth" / "Shared"
+        shutil.copy(Path(__file__).with_name("AuthEnvironment.swift"), auth_shared)
         build = ["swift", "build", "--security-path", str(ROOT / ".build" / "security")]
         subprocess.run(build, cwd=package, check=True)
         products = subprocess.check_output([*build, "--show-bin-path"], cwd=package, text=True)

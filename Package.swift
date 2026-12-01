@@ -16,7 +16,7 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "KiteConnect", package: "swiftkiteconnect"),
             ],
-            resources: [.copy("Resources/kite-setup.sh")]
+            resources: [.copy("Auth/Setup/kite-setup.sh")]
         ),
         .testTarget(name: "UnaruTests", dependencies: ["Unaru"]),
     ]

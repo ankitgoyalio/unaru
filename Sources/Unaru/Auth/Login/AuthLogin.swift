@@ -1,5 +1,5 @@
 //
-//  Auth.swift
+//  AuthLogin.swift
 //  Unaru
 //
 //  Created by Ankit Goyal on 2026/11/30.
@@ -10,12 +10,7 @@
 import ArgumentParser
 import Foundation
 
-struct Auth: ParsableCommand {
-    static let configuration = CommandConfiguration(
-        abstract: "Manage your Kite Connect Application and Kite Session.",
-        subcommands: [Setup.self, Login.self, Status.self, Logout.self]
-    )
-
+extension Auth {
     struct Login: AsyncParsableCommand {
         static let configuration = CommandConfiguration(abstract: "Sign in to Kite in your browser.")
 
@@ -94,13 +89,5 @@ struct Auth: ParsableCommand {
             try store.saveAccessToken(session.accessToken)
             terminal.write("Signed in as \(session.profile.userID).")
         }
-    }
-}
-
-struct AuthFailure: LocalizedError {
-    let errorDescription: String?
-
-    init(_ message: String) {
-        errorDescription = message
     }
 }
