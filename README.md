@@ -238,7 +238,38 @@ in the terminal or `[]` with `--json`. On failure, the command exits nonzero
 with empty stdout and a diagnostic on stderr. If your session is missing or
 Kite rejects it, run `unaru auth login`.
 
-## Check and format Swift code before committing
+## Development checks
+
+From the package root on macOS, run the Swift and CLI process suites in order.
+Both suites use the registered Auth callback port. The process suite builds a
+disposable CLI with Kite fixtures and temporary Auth state.
+
+```sh
+swift test
+python3 Tests/AuthProcess/run.py
+```
+
+The macOS CI job runs both suites in that order. For one command's process
+fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
+command name.
+
+### Inspect the pinned Kite SDK
+
+Read the `swiftkiteconnect` pin in [`Package.resolved`](Package.resolved) for
+the exact SDK revision. Run `swift package resolve` to populate
+`.build/checkouts/swiftkiteconnect`, then inspect its `Sources/KiteConnect/`
+directory. If SwiftPM reports that the SDK revision differs from its previously
+recorded fingerprint, retry with a worktree-local security directory and the
+resolved dependency versions:
+
+```sh
+swift build --security-path .build/security --only-use-versions-from-resolved-file
+```
+
+Use the same flags with `swift test` or a release build when the fingerprint
+error affects those commands. The process runner already uses `.build/security`.
+
+### Check and format Swift code before committing
 
 From the package root, install the tools and copy the pre-commit hook into your
 clone. The commands below use Fish.
@@ -284,5 +315,6 @@ copyright notice from [LICENSE](LICENSE). Leave a blank line after the header.
 
 ## Release acceptance
 
-Follow the [macOS Auth acceptance checklist](docs/auth-release-acceptance.md)
-and record the live result before tagging v0.1.
+Follow the [macOS release acceptance checklist](docs/auth-release-acceptance.md)
+to verify Auth and the read commands against Kite and record the result for the
+candidate before tagging.
