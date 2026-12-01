@@ -72,6 +72,8 @@ credentials stay in Keychain for the next login.
 ```sh
 .build/release/unaru holdings
 .build/release/unaru holdings --json
+.build/release/unaru holdings --details
+.build/release/unaru holdings --details --json
 ```
 
 Each command uses your saved Kite Session to fetch your Equity Holdings. The
@@ -88,9 +90,39 @@ exactly these seven fields per Equity Holding.
 | `lastPrice` | Number | Last traded price |
 | `pnl` | Number | Profit or loss reported by Kite |
 
-All seven fields are present and non-null. An empty account exits successfully
-and prints `[]` in JSON mode. On failure, the command exits nonzero, leaves
-stdout empty, and writes a sanitized diagnostic to stderr.
+All seven fields are present and non-null. Use `--details` to see the summary
+and additional Kite fields for each holding in the terminal. Combine
+`--details` with `--json` to add these fields to each JSON array element.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `instrumentToken` | Integer number | Kite instrument identifier |
+| `isin` | String | International Securities Identification Number |
+| `product` | String | Margin product applied to the holding |
+| `price` | Number | Price field reported by Kite |
+| `usedQuantity` | Integer number | Quantity sold from the holding |
+| `realisedQuantity` | Integer number | Quantity delivered to demat |
+| `openingQuantity` | Integer number | Quantity carried forward overnight |
+| `shortQuantity` | Integer number or null | Short quantity reported by Kite |
+| `discrepancy` | Boolean | Whether Kite reports a price discrepancy |
+| `closePrice` | Number | Previous trading day's closing price |
+| `dayChange` | Number or null | Daily price change in currency units |
+| `dayChangePercentage` | Number or null | Daily price change in percentage points |
+| `collateralQuantity` | Integer number | Quantity used as collateral |
+| `collateralType` | String or null | Type of collateral |
+| `authorisedQuantity` | Integer number | Quantity authorised for sale |
+| `authorisedDate` | String or null | Sale authorisation timestamp as supplied by Kite |
+| `authorisation` | Object or null | Transfer types mapping to objects keyed by Kite timestamp, with integer authorised quantities as values |
+| `mtf` | Object or null | Margin Trading Facility details |
+
+When present, `mtf` has five numeric fields. The `quantity` and `usedQuantity`
+fields are integers. The `averagePrice`, `value`, and `initialMargin` fields are
+numbers. All detailed fields are present in detailed JSON. An unavailable
+optional field is `null`, and a reported zero stays numeric.
+
+An empty account exits successfully and prints `[]` in either JSON mode or
+`No equity holdings found.` in either terminal mode. On failure, the command
+exits nonzero, leaves stdout empty, and writes a sanitized diagnostic to stderr.
 
 ## Check and format Swift code before committing
 

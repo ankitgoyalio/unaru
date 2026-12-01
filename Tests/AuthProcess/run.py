@@ -27,6 +27,7 @@ API_KEY = b"disposable-api-key"
 API_SECRET = b"disposable-api-secret"
 ACCESS_TOKEN = b"disposable-access-token"
 APPLICATION_CREDENTIALS = {"apiKey": API_KEY.decode(), "apiSecret": API_SECRET.decode()}
+HOLDINGS_MODES = ((), ("--json",), ("--details",), ("--details", "--json"))
 EXAMPLE_HOLDING = {
     "tradingsymbol": "INFY", "exchange": "NSE", "instrument_token": 408065,
     "isin": "INE009A01021", "product": "CNC", "price": 0, "quantity": 12,
@@ -34,6 +35,15 @@ EXAMPLE_HOLDING = {
     "authorised_quantity": 0, "opening_quantity": 12,
     "collateral_quantity": 0, "discrepancy": False, "average_price": 1456.2345,
     "last_price": 1485.50, "close_price": 1475.00, "pnl": -16.75,
+}
+DETAILED_HOLDING = {
+    **EXAMPLE_HOLDING, "used_quantity": 2, "short_quantity": 0, "discrepancy": True,
+    "day_change": 0, "day_change_percentage": -1.25, "collateral_quantity": 4,
+    "collateral_type": "pledged", "authorised_quantity": 5,
+    "authorised_date": "2025-01-17 00:00:00",
+    "authorisation": {"debit": {"2025-01-17 00:00:00": 5, "2025-01-16 00:00:00": 0}},
+    "mtf": {"quantity": 6, "used_quantity": 1, "average_price": 1400.25,
+            "value": 8401.50, "initial_margin": 0},
 }
 
 
@@ -134,7 +144,7 @@ class AuthProcessTests(unittest.TestCase):
 
     def test_holdings_displays_kite_values_with_an_authenticated_request(self):
         self.save_session()
-        self.set_kite_response({"status": "success", "data": [EXAMPLE_HOLDING]})
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
         result = self.run_holdings()
 
@@ -150,7 +160,7 @@ class AuthProcessTests(unittest.TestCase):
 
     def test_holdings_json_returns_the_seven_summary_fields(self):
         self.save_session()
-        self.set_kite_response({"status": "success", "data": [EXAMPLE_HOLDING]})
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
         result = self.run_holdings("--json")
 
@@ -171,33 +181,90 @@ class AuthProcessTests(unittest.TestCase):
         self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
-    def test_holdings_reports_an_empty_account(self):
+    def test_holdings_detailed_json_preserves_kite_values_and_explicit_nulls(self):
         self.save_session()
-        self.set_kite_response({"status": "success", "data": []})
+        sparse_holding = {**EXAMPLE_HOLDING, "collateral_type": None, "day_change_percentage": None, "mtf": None}
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING, sparse_holding]})
 
-        result = self.run_holdings()
+        result = self.run_holdings("--details", "--json")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, b"No equity holdings found.\n")
         self.assertEqual(result.stderr, b"")
+        populated, unavailable = json.loads(result.stdout)
+        self.assertEqual(populated, {
+            "tradingSymbol": "INFY", "exchange": "NSE", "quantity": 12, "t1Quantity": 3,
+            "averagePrice": 1456.2345, "lastPrice": 1485.50, "pnl": -16.75,
+            "instrumentToken": 408065, "isin": "INE009A01021", "product": "CNC",
+            "price": 0, "usedQuantity": 2, "realisedQuantity": 12, "openingQuantity": 12,
+            "shortQuantity": 0, "discrepancy": True, "closePrice": 1475,
+            "dayChange": 0, "dayChangePercentage": -1.25,
+            "collateralQuantity": 4, "collateralType": "pledged",
+            "authorisedQuantity": 5, "authorisedDate": "2025-01-17 00:00:00",
+            "authorisation": {"debit": {"2025-01-17 00:00:00": 5, "2025-01-16 00:00:00": 0}},
+            "mtf": {"quantity": 6, "usedQuantity": 1, "averagePrice": 1400.25,
+                    "value": 8401.50, "initialMargin": 0},
+        })
+        self.assertEqual(unavailable, {
+            **populated,
+            "usedQuantity": 0, "shortQuantity": None, "discrepancy": False,
+            "dayChange": None, "dayChangePercentage": None, "collateralQuantity": 0,
+            "collateralType": None, "authorisedQuantity": 0, "authorisedDate": None,
+            "authorisation": None, "mtf": None,
+        })
+        self.assertIs(type(populated["shortQuantity"]), int)
+        self.assertIs(type(populated["mtf"]["usedQuantity"]), int)
+        self.assertIs(type(populated["discrepancy"]), bool)
+        self.assert_hidden(result.stdout)
         self.assert_holdings_request()
 
-    def test_holdings_json_returns_an_empty_array_for_an_empty_account(self):
+    def test_holdings_details_show_reported_values_with_the_summary(self):
         self.save_session()
-        self.set_kite_response({"status": "success", "data": []})
+        self.set_kite_response({"status": "success", "data": [DETAILED_HOLDING]})
 
-        result = self.run_holdings("--json")
+        result = self.run_holdings("--details")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, b"[]\n")
         self.assertEqual(result.stderr, b"")
+        header, row, *details = result.stdout.decode().splitlines()
+        self.assertEqual(re.split(r" {2,}", header), [
+            "Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L",
+        ])
+        self.assertEqual(row.split(), ["INFY", "NSE", "12", "3", "1456.2345", "1485.50", "-16.75"])
+        detail_lines = [entry.strip() for entry in details]
+        for line in (
+            "Instrument token: 408065", "ISIN: INE009A01021", "Product: CNC", "Price: 0.00",
+            "Used quantity: 2", "Realised quantity: 12", "Opening quantity: 12",
+            "Short quantity: 0", "Discrepancy: Yes", "Close price: 1475.00",
+            "Day change: 0.00", "Day change percentage: -1.25%",
+            "Collateral quantity: 4", "Collateral type: pledged",
+            "Authorised quantity: 5", "Authorised date: 2025-01-17 00:00:00",
+            "debit (2025-01-16 00:00:00): 0", "debit (2025-01-17 00:00:00): 5",
+            "MTF quantity: 6", "MTF used quantity: 1", "MTF average price: 1400.25",
+            "MTF value: 8401.50", "MTF initial margin: 0.00",
+        ):
+            self.assertIn(line, detail_lines)
+        self.assert_hidden(result.stdout)
         self.assert_holdings_request()
+
+    def test_all_holdings_modes_report_an_empty_account(self):
+        self.save_session()
+        for flags in HOLDINGS_MODES:
+            with self.subTest(flags=flags):
+                self.set_kite_response({"status": "success", "data": []})
+
+                result = self.run_holdings(*flags)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = b"[]\n" if "--json" in flags else b"No equity holdings found.\n"
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.stderr, b"")
+                self.assert_holdings_request()
 
     def test_holdings_prompts_sign_in_without_making_a_request_when_signed_out(self):
         (self.state / "credentials.json").write_text(json.dumps(APPLICATION_CREDENTIALS))
         self.set_kite_response({"status": "success", "data": []})
 
-        for flags in ((), ("--json",)):
+        for flags in HOLDINGS_MODES:
             with self.subTest(flags=flags):
                 result = self.run_holdings(*flags)
 
@@ -212,7 +279,7 @@ class AuthProcessTests(unittest.TestCase):
             "message": f"Rejected {API_KEY.decode()}:{ACCESS_TOKEN.decode()}",
         }
         for body in (rejection, {"message": "Forbidden"}):
-            for flags in ((), ("--json",)):
+            for flags in HOLDINGS_MODES:
                 with self.subTest(flags=flags, has_error_type="error_type" in body):
                     self.set_kite_response(body, status=403)
 
@@ -224,7 +291,7 @@ class AuthProcessTests(unittest.TestCase):
 
     def test_holdings_reports_retryable_kite_failure_and_preserves_the_session(self):
         self.save_session()
-        for flags in ((), ("--json",)):
+        for flags in HOLDINGS_MODES:
             with self.subTest(flags=flags):
                 self.set_kite_response({
                     "status": "error",
