@@ -6,7 +6,6 @@ from pathlib import Path
 import pty
 import re
 import select
-import shutil
 import signal
 import socket
 import stat
@@ -94,20 +93,18 @@ def read_until(fd, marker, transcript):
 class AuthProcessTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        workspace = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(workspace.cleanup)
-        package = Path(workspace.name)
-        shutil.copytree(ROOT / "Sources", package / "Sources")
-        for name in ("Package.swift", "Package.resolved"):
-            shutil.copy(ROOT / name, package)
-        tests = package / "Tests" / "UnaruTests"
-        tests.mkdir(parents=True)
-        (tests / "Placeholder.swift").touch()
-        auth_shared = package / "Sources" / "Unaru" / "Auth" / "Shared"
-        shutil.copy(Path(__file__).with_name("AuthEnvironment.swift"), auth_shared)
-        build = ["swift", "build", "--security-path", str(ROOT / ".build" / "security")]
-        subprocess.run(build, cwd=package, check=True)
-        products = subprocess.check_output([*build, "--show-bin-path"], cwd=package, text=True)
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        environment = {**os.environ, "UNARU_BUILD_AUTH_PROCESS_FIXTURE": "1"}
+        build = [
+            "swift", "build", "--product", "unaru", "--scratch-path", scratch.name,
+            "--security-path", str(ROOT / ".build" / "security"),
+            "--only-use-versions-from-resolved-file",
+        ]
+        subprocess.run(build, cwd=ROOT, env=environment, check=True)
+        products = subprocess.check_output(
+            [*build, "--show-bin-path"], cwd=ROOT, env=environment, text=True,
+        )
         cls.executable = str(Path(products.strip()) / "unaru")
 
     def setUp(self):

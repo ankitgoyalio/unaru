@@ -1,5 +1,8 @@
 // swift-tools-version: 6.0
+import Foundation
 import PackageDescription
+
+let buildAuthProcessFixture = ProcessInfo.processInfo.environment["UNARU_BUILD_AUTH_PROCESS_FIXTURE"] == "1"
 
 let package = Package(
     name: "Unaru",
@@ -16,6 +19,7 @@ let package = Package(
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
                 .product(name: "KiteConnect", package: "swiftkiteconnect"),
             ],
+            exclude: buildAuthProcessFixture ? ["Auth/Shared/AuthEnvironment.swift"] : ["ProcessFixtures"],
             resources: [.copy("Auth/Setup/kite-setup.sh")]
         ),
         .testTarget(name: "UnaruTests", dependencies: ["Unaru"]),

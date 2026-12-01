@@ -240,18 +240,30 @@ Kite rejects it, run `unaru auth login`.
 
 ## Development checks
 
-From the package root on macOS, run the Swift and CLI process suites in order.
-Both suites use the registered Auth callback port. The process suite builds a
-disposable CLI with Kite fixtures and temporary Auth state.
+Run these checks from the package root on macOS. The Swift and CLI process
+suites use the same Auth callback port, so run them in sequence. The process
+suite builds a disposable CLI with Kite fixtures and temporary Auth state.
 
 ```sh
 swift test
 python3 Tests/AuthProcess/run.py
+python3 Tests/WizardTemplate/test_write_env.py
 ```
 
-The macOS CI job runs both suites in that order. For one command's process
+The macOS CI job runs these checks in that order. For one command's process
 fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
 command name.
+
+### Author a setup wizard
+
+Copy the [repository wizard template](scripts/wizard-template.sh) and replace the
+example stages in `run_wizard`. The template is adapted from the installed
+`wizard` skill.
+
+Use an existing, trusted directory for `ENV_FILE` and run one writer per file
+at a time. The template rejects symlink destinations, including dangling
+links, and atomically replaces regular dotenv files with mode `0600`. A failed
+update removes the temporary file and preserves the previous file.
 
 ### Inspect the pinned Kite SDK
 

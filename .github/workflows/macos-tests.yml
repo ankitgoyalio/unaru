@@ -23,3 +23,6 @@ jobs:
 
       - name: Run CLI process tests
         run: python3 Tests/AuthProcess/run.py
+
+      - name: Run wizard template tests
+        run: python3 Tests/WizardTemplate/test_write_env.py
