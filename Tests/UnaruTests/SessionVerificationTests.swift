@@ -1,7 +1,15 @@
+//
+//  SessionVerificationTests.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import ArgumentParser
 import Foundation
 import Testing
-
 @testable import Unaru
 
 struct SessionVerificationTests {
@@ -135,8 +143,14 @@ private func profileClient(_ stub: ProfileStub.Type) -> KiteSessionClient {
 }
 
 private class ProfileStub: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
     func respond(status: Int, body: String) {
@@ -154,20 +168,20 @@ private class ProfileStub: URLProtocol, @unchecked Sendable {
 private final class ActiveProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 200, body: """
-            {"status":"success","data":{
-                "user_id":"AB1234","user_type":"individual","email":"test@example.com",
-                "user_name":"Test User","user_shortname":"Test","broker":"ZERODHA",
-                "meta":{"demat_consent":""}
-            }}
-            """)
+        {"status":"success","data":{
+            "user_id":"AB1234","user_type":"individual","email":"test@example.com",
+            "user_name":"Test User","user_shortname":"Test","broker":"ZERODHA",
+            "meta":{"demat_consent":""}
+        }}
+        """)
     }
 }
 
 private final class RejectedProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 403, body: """
-            {"status":"error","error_type":"TokenException","message":"Rejected access token test-access"}
-            """)
+        {"status":"error","error_type":"TokenException","message":"Rejected access token test-access"}
+        """)
     }
 }
 
@@ -180,8 +194,8 @@ private final class TimedOutProfile: ProfileStub, @unchecked Sendable {
 private final class ForbiddenProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 403, body: """
-            {"status":"error","error_type":"PermissionException","message":"Forbidden"}
-            """)
+        {"status":"error","error_type":"PermissionException","message":"Forbidden"}
+        """)
     }
 }
 

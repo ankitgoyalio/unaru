@@ -1,7 +1,15 @@
+//
+//  LogoutTests.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import ArgumentParser
 import Foundation
 import Testing
-
 @testable import Unaru
 
 struct LogoutTests {
@@ -83,19 +91,29 @@ private final class LogoutTerminal: AuthTerminal {
         throw AuthFailure("Unexpected credential prompt.")
     }
 
-    func write(_ message: String) { output.append(message) }
+    func write(_ message: String) {
+        output.append(message)
+    }
 }
 
 private class KiteLogoutStub: URLProtocol, @unchecked Sendable {
     typealias Response = Result<(status: Int, body: String), URLError>
 
-    class var response: Response { .success((200, #"{"status":"success","data":true}"#)) }
+    class var response: Response {
+        .success((200, #"{"status":"success","data":true}"#))
+    }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
-    final override func startLoading() {
+    override final func startLoading() {
         guard let url = request.url else {
             Issue.record("Expected a Kite logout URL.")
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
@@ -117,7 +135,7 @@ private class KiteLogoutStub: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: Data(body.utf8))
             client?.urlProtocolDidFinishLoading(self)
-        case .failure(let error):
+        case let .failure(error):
             client?.urlProtocol(self, didFailWithError: error)
         }
     }
@@ -130,7 +148,9 @@ private final class InvalidTokenStub: KiteLogoutStub, @unchecked Sendable {
 }
 
 private final class UnconfirmedLogoutStub: KiteLogoutStub, @unchecked Sendable {
-    override class var response: Response { .success((200, #"{"status":"success","data":false}"#)) }
+    override class var response: Response {
+        .success((200, #"{"status":"success","data":false}"#))
+    }
 }
 
 private final class ForbiddenLogoutStub: KiteLogoutStub, @unchecked Sendable {
@@ -140,12 +160,20 @@ private final class ForbiddenLogoutStub: KiteLogoutStub, @unchecked Sendable {
 }
 
 private final class TimedOutLogoutStub: KiteLogoutStub, @unchecked Sendable {
-    override class var response: Response { .failure(URLError(.timedOut)) }
+    override class var response: Response {
+        .failure(URLError(.timedOut))
+    }
 }
 
 private final class UnexpectedLogoutRequest: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
     override func startLoading() {

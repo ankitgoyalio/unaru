@@ -1,3 +1,12 @@
+//
+//  KiteSessionClient.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import Foundation
 import KiteConnect
 
@@ -8,14 +17,14 @@ struct KiteSessionClient {
         self.session = session
     }
 
-    // A nil result means Kite definitively rejected the access token.
+    /// A nil result means Kite definitively rejected the access token.
     func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
         let client = KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
         let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
         let profile: UserProfile
         do {
             profile = try await client.profile()
-        } catch KiteError.service(let error) where error.isSessionExpired {
+        } catch let KiteError.service(error) where error.isSessionExpired {
             return nil
         } catch {
             try Task.checkCancellation()
@@ -32,7 +41,7 @@ struct KiteSessionClient {
         let revoked: Bool
         do {
             revoked = try await client.invalidateAccessToken()
-        } catch KiteError.service(let error) where error.isSessionExpired {
+        } catch let KiteError.service(error) where error.isSessionExpired {
             return
         } catch {
             throw unconfirmed

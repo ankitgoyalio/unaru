@@ -67,6 +67,50 @@ already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
 
+## Check and format Swift code before committing
+
+From the package root, install the tools and copy the pre-commit hook into your
+clone. The commands below use Fish.
+
+```fish
+brew install swiftformat git-format-staged python
+set hook_path (git rev-parse --git-path hooks/pre-commit)
+if not test -e "$hook_path"
+    install -m 755 .githooks/pre-commit "$hook_path"
+end
+```
+
+If you already installed this project's hook, refresh it with
+`install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
+integrate both commands from `.githooks/pre-commit`. The hook checks staged
+Swift headers and formats staged Swift files while preserving unstaged edits.
+
+GitHub Actions checks headers and runs SwiftFormat 0.64.7 on pull requests and
+pushes to `main`. Run the same checks from the package root:
+
+```sh
+python3 scripts/check-swift-headers.py
+swiftformat --lint Package.swift Sources Tests
+```
+
+Swift files in `Sources` and `Tests` start with a header such as:
+
+```swift
+//
+//  Example.swift
+//  Unaru
+//
+//  Created by Your Name on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
+```
+
+Use the actual filename, author, and creation date (`YYYY/MM/DD`) and the
+copyright notice from [LICENSE](LICENSE). Leave a blank line after the header.
+`Package.swift` starts with its Swift tools-version directive.
+
 ## Release acceptance
 
 Follow the [macOS Auth acceptance checklist](docs/auth-release-acceptance.md)

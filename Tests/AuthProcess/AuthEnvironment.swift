@@ -1,15 +1,28 @@
+//
+//  AuthEnvironment.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import Darwin
 import Foundation
 
-// Replaces the production boundary wiring only in the disposable process-test build.
+/// Replaces the production boundary wiring only in the disposable process-test build.
 enum AuthEnvironment {
     private static var directory: URL {
         URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
     }
 
-    static func lockDirectory() -> URL? { directory }
+    static func lockDirectory() -> URL? {
+        directory
+    }
 
-    static func makeStore() -> any AuthStore { FileAuthStore(directory: directory) }
+    static func makeStore() -> any AuthStore {
+        FileAuthStore(directory: directory)
+    }
 
     static func makeKiteClient() -> KiteSessionClient {
         let config = URLSessionConfiguration.ephemeral
@@ -17,14 +30,21 @@ enum AuthEnvironment {
         return KiteSessionClient(session: URLSession(configuration: config))
     }
 
-    static func openBrowser(_ url: URL) -> Bool { true }
+    static func openBrowser(_: URL) -> Bool {
+        true
+    }
 }
 
 private struct FileAuthStore: AuthStore {
     let directory: URL
 
-    private var credentialsFile: URL { directory.appendingPathComponent("credentials.json") }
-    private var tokenFile: URL { directory.appendingPathComponent("access-token") }
+    private var credentialsFile: URL {
+        directory.appendingPathComponent("credentials.json")
+    }
+
+    private var tokenFile: URL {
+        directory.appendingPathComponent("access-token")
+    }
 
     func loadCredentials() throws -> ApplicationCredentials? {
         guard FileManager.default.fileExists(atPath: credentialsFile.path) else { return nil }
@@ -50,8 +70,14 @@ private struct FileAuthStore: AuthStore {
 }
 
 private final class KiteFixture: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
     override func startLoading() {

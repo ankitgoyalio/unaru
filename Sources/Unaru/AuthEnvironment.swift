@@ -1,13 +1,28 @@
+//
+//  AuthEnvironment.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import AppKit
 import Darwin
 import Foundation
 
 enum AuthEnvironment {
-    static func makeStore() -> any AuthStore { KeychainAuthStore() }
+    static func makeStore() -> any AuthStore {
+        KeychainAuthStore()
+    }
 
-    static func makeKiteClient() -> KiteSessionClient { KiteSessionClient() }
+    static func makeKiteClient() -> KiteSessionClient {
+        KiteSessionClient()
+    }
 
-    static func openBrowser(_ url: URL) -> Bool { NSWorkspace.shared.open(url) }
+    static func openBrowser(_ url: URL) -> Bool {
+        NSWorkspace.shared.open(url)
+    }
 
     static func lockDirectory() -> URL? {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))

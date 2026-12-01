@@ -1,7 +1,15 @@
+//
+//  LoginTests.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import ArgumentParser
 import Foundation
 import Testing
-
 @testable import Unaru
 
 @Suite(.serialized)
@@ -168,11 +176,25 @@ final class MemoryAuthStore: AuthStore {
     private var credentials: ApplicationCredentials?
     private var accessToken: String?
 
-    func loadCredentials() throws -> ApplicationCredentials? { credentials }
-    func saveCredentials(_ credentials: ApplicationCredentials) throws { self.credentials = credentials }
-    func loadAccessToken() throws -> String? { accessToken }
-    func saveAccessToken(_ accessToken: String) throws { self.accessToken = accessToken }
-    func clearAccessToken() throws { accessToken = nil }
+    func loadCredentials() throws -> ApplicationCredentials? {
+        credentials
+    }
+
+    func saveCredentials(_ credentials: ApplicationCredentials) throws {
+        self.credentials = credentials
+    }
+
+    func loadAccessToken() throws -> String? {
+        accessToken
+    }
+
+    func saveAccessToken(_ accessToken: String) throws {
+        self.accessToken = accessToken
+    }
+
+    func clearAccessToken() throws {
+        accessToken = nil
+    }
 }
 
 final class TestTerminal: AuthTerminal {
@@ -182,12 +204,20 @@ final class TestTerminal: AuthTerminal {
         ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret")
     }
 
-    func write(_ message: String) { output.append(message) }
+    func write(_ message: String) {
+        output.append(message)
+    }
 }
 
 private final class KiteExchangeStub: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
     override func startLoading() {
@@ -196,13 +226,13 @@ private final class KiteExchangeStub: URLProtocol, @unchecked Sendable {
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("""
-            {"status":"success","data":{
-                "user_id":"AB1234","user_name":"Test User","user_shortname":"Test","email":"test@example.com",
-                "user_type":"individual","broker":"ZERODHA","exchanges":[],"products":[],"order_types":[],
-                "api_key":"test-key","access_token":"test-access","public_token":"test-public",
-                "login_time":"2026-11-30 09:00:00","meta":{"demat_consent":""}
-            }}
-            """.utf8))
+        {"status":"success","data":{
+            "user_id":"AB1234","user_name":"Test User","user_shortname":"Test","email":"test@example.com",
+            "user_type":"individual","broker":"ZERODHA","exchanges":[],"products":[],"order_types":[],
+            "api_key":"test-key","access_token":"test-access","public_token":"test-public",
+            "login_time":"2026-11-30 09:00:00","meta":{"demat_consent":""}
+        }}
+        """.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }
@@ -227,8 +257,14 @@ private func rejectKiteRequests() -> KiteSessionClient {
 }
 
 private final class UnexpectedKiteRequest: URLProtocol, @unchecked Sendable {
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with _: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+
     override func stopLoading() {}
 
     override func startLoading() {

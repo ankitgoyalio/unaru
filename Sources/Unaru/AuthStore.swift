@@ -1,3 +1,12 @@
+//
+//  AuthStore.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import Foundation
 import Security
 
@@ -57,7 +66,9 @@ struct KeychainAuthStore: AuthStore {
         attributes[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(attributes as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
+        if status == errSecItemNotFound {
+            return nil
+        }
         guard status == errSecSuccess, let data = item as? Data else {
             throw AuthFailure("Could not read from Keychain.")
         }

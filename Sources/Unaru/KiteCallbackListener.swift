@@ -1,3 +1,12 @@
+//
+//  KiteCallbackListener.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import Darwin
 import Foundation
 
@@ -81,12 +90,12 @@ struct KiteCallbackListener {
             let count = recv(connection, &buffer, limit, 0)
             if count > 0 {
                 bytes.append(contentsOf: buffer.prefix(count))
-                if bytes.range(of: endOfHeaders) != nil {
+                if bytes.contains(endOfHeaders) {
                     let token = Self.requestToken(in: bytes, state: state)
                     Self.respond(connection, accepted: token != nil)
                     return token
                 }
-            } else if count < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
+            } else if count < 0, errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR {
                 try await pause(until: headerDeadline)
             } else {
                 return nil

@@ -1,3 +1,12 @@
+//
+//  Auth.swift
+//  Unaru
+//
+//  Created by Ankit Goyal on 2026/11/30.
+//
+//  Copyright (c) 2026 Ankit Goyal
+//
+
 import ArgumentParser
 import Foundation
 
@@ -44,7 +53,7 @@ struct Auth: ParsableCommand {
         ) async throws {
             try Task.checkCancellation()
 
-            if case .active(let userID) = try await verifySavedSession(in: store, using: kite) {
+            if case let .active(userID) = try await verifySavedSession(in: store, using: kite) {
                 terminal.write("Signed in as \(userID).")
                 return
             }
@@ -92,6 +101,6 @@ struct AuthFailure: LocalizedError {
     let errorDescription: String?
 
     init(_ message: String) {
-        self.errorDescription = message
+        errorDescription = message
     }
 }
