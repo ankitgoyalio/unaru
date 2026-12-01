@@ -89,33 +89,32 @@ already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
 credentials stay in Keychain for the next login.
 
-## View today's Orders
+## View Available Funds and Used Margin
 
 ```sh
-.build/release/unaru orders
-.build/release/unaru orders --json
+.build/release/unaru funds
+.build/release/unaru funds --json
 ```
 
-`orders` uses your saved Kite Session to fetch today's order book. The terminal
-table and JSON array contain the same Orders in the sequence Kite returns them.
-Placement times and statuses appear as supplied by Kite. Table quantities omit
-unnecessary trailing zeros.
+Both modes use your saved Kite Session. The table lists Segment, Enabled,
+Available Funds, and Used Margin, with at least two decimal places for amounts.
+Equity appears first. Commodity follows when Kite returns it. Disabled segments
+show their reported balances.
 
-| Table column | JSON field | JSON type | Meaning |
-| --- | --- | --- | --- |
-| Order ID | `orderID` | String | Order identifier |
-| Placement Time | `orderTimestamp` | String | Placement timestamp |
-| Symbol | `tradingSymbol` | String | Trading symbol |
-| Exchange | `exchange` | String | Exchange |
-| Side | `transactionType` | String | Buy or sell side reported by Kite |
-| Status | `status` | String | Current status reported by Kite |
-| Qty | `quantity` | Number | Requested quantity |
-| Filled Qty | `filledQuantity` | Number | Filled quantity |
+With `--json`, stdout contains an array in the same order with the following
+fields per segment. Amounts retain Kite's numeric values independently of table
+formatting.
 
-An empty order book exits successfully and prints `No orders found for today.`
-in the terminal or `[]` with `--json`. On failure, the command exits nonzero
-with empty stdout and a diagnostic on stderr. If your session is missing or
-Kite rejects it, run `unaru auth login`.
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `segment` | String | `equity` or `commodity` |
+| `enabled` | Boolean | Whether Kite reports the segment as enabled |
+| `availableFunds` | Number | Net trading balance reported by Kite |
+| `usedMargin` | Number | Total margin used, reported as `utilised.debits` by Kite |
+
+On failure, the command exits nonzero, leaves stdout empty, and writes a
+sanitized diagnostic to stderr. If the session is missing or rejected, run
+`unaru auth login`.
 
 ## View Equity Holdings
 
@@ -164,6 +163,34 @@ optional field is `null`, and a reported zero stays numeric.
 An empty account exits successfully and prints `[]` in either JSON mode or
 `No equity holdings found.` in either terminal mode. On failure, the command
 exits nonzero, leaves stdout empty, and writes a sanitized diagnostic to stderr.
+
+## View today's Orders
+
+```sh
+.build/release/unaru orders
+.build/release/unaru orders --json
+```
+
+`orders` uses your saved Kite Session to fetch today's order book. The terminal
+table and JSON array contain the same Orders in the sequence Kite returns them.
+Placement times and statuses appear as supplied by Kite. Table quantities omit
+unnecessary trailing zeros.
+
+| Table column | JSON field | JSON type | Meaning |
+| --- | --- | --- | --- |
+| Order ID | `orderID` | String | Order identifier |
+| Placement Time | `orderTimestamp` | String | Placement timestamp |
+| Symbol | `tradingSymbol` | String | Trading symbol |
+| Exchange | `exchange` | String | Exchange |
+| Side | `transactionType` | String | Buy or sell side reported by Kite |
+| Status | `status` | String | Current status reported by Kite |
+| Qty | `quantity` | Number | Requested quantity |
+| Filled Qty | `filledQuantity` | Number | Filled quantity |
+
+An empty order book exits successfully and prints `No orders found for today.`
+in the terminal or `[]` with `--json`. On failure, the command exits nonzero
+with empty stdout and a diagnostic on stderr. If your session is missing or
+Kite rejects it, run `unaru auth login`.
 
 ## Check and format Swift code before committing
 

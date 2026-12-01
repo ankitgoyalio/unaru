@@ -52,6 +52,19 @@ struct KiteSessionClient {
         return profile.userID
     }
 
+    /// A nil result means Kite definitively rejected the access token.
+    func margins(accessToken: String, apiKey: String) async throws -> AccountMargins? {
+        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+        do {
+            return try await client.margins()
+        } catch let KiteError.service(error) where error.isSessionExpired {
+            return nil
+        } catch {
+            try Task.checkCancellation()
+            throw AuthFailure("Could not load funds from Kite. Try again.")
+        }
+    }
+
     func revoke(accessToken: String, apiKey: String) async throws {
         let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
         let unconfirmed = AuthFailure("Kite could not confirm logout. Run unaru auth logout to retry.")
