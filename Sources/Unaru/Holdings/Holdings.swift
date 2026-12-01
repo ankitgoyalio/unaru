@@ -1,12 +1,3 @@
-//
-//  Holdings.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import ArgumentParser
 import Foundation
 import KiteConnect
@@ -96,7 +87,6 @@ struct Holdings: AsyncParsableCommand {
     }
 }
 
-/// The seven fields shared by the default table and the documented JSON summary.
 struct HoldingSummary: Encodable {
     let tradingSymbol: String
     let exchange: String

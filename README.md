@@ -269,13 +269,34 @@ swift build --security-path .build/security --only-use-versions-from-resolved-fi
 Use the same flags with `swift test` or a release build when the fingerprint
 error affects those commands. The process runner already uses `.build/security`.
 
-### Check and format Swift code before committing
+### Lint comments and format Swift code
 
-From the package root, install the tools and copy the pre-commit hook into your
-clone. The commands below use Fish.
+Keep implementation decisions in [ADRs](docs/adr/). The comment check allows
+existing comments at their current paths and rejects new or edited comments.
+Deleting a comment removes its allowance when the change merges. Shell shebangs
+and the SwiftPM tools-version directive are preserved.
+
+Set up the comment checker from the package root and run both local checks:
+
+```sh
+python3 -m venv .build/comment-lint
+.build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
+.build/comment-lint/bin/python scripts/check-comments.py --base origin/main
+swiftformat --lint Package.swift Sources Tests
+```
+
+Use `--inventory` to list existing comments or omit `--base` for a strict check.
+CI uses the PR base commit or the pre-push commit on `main`. The checker covers
+Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
+GitHub workflows, and comments in ignore and lint configuration files.
+
+To repeat the audit, use the [delete-comment skill](.agents/skills/delete-comment/SKILL.md).
+
+To install the pre-commit hook, run the following in Fish after setting up the
+comment checker:
 
 ```fish
-brew install swiftformat git-format-staged python
+brew install swiftformat git-format-staged
 set hook_path (git rev-parse --git-path hooks/pre-commit)
 if not test -e "$hook_path"
     install -m 755 .githooks/pre-commit "$hook_path"
@@ -284,34 +305,8 @@ end
 
 If you already installed this project's hook, refresh it with
 `install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
-integrate both commands from `.githooks/pre-commit`. The hook checks staged
-Swift headers and formats staged Swift files while preserving unstaged edits.
-
-GitHub Actions checks headers and runs SwiftFormat 0.64.7 on pull requests and
-pushes to `main`. Run the same checks from the package root:
-
-```sh
-python3 scripts/check-swift-headers.py
-swiftformat --lint Package.swift Sources Tests
-```
-
-Swift files in `Sources` and `Tests` start with a header such as:
-
-```swift
-//
-//  Example.swift
-//  Unaru
-//
-//  Created by Your Name on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
-```
-
-Use the actual filename, author, and creation date (`YYYY/MM/DD`) and the
-copyright notice from [LICENSE](LICENSE). Leave a blank line after the header.
-`Package.swift` starts with its Swift tools-version directive.
+integrate both checks from `.githooks/pre-commit`. The hook checks comments in
+staged files and formats staged Swift code while preserving unstaged edits.
 
 ## Release acceptance
 

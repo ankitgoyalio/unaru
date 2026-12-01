@@ -1,0 +1,83 @@
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+
+CHECKER = Path(__file__).resolve().parents[2] / "scripts/check-comments.py"
+
+
+class CommentLintTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.root = Path(directory)
+        (self.root / "scripts").mkdir()
+        shutil.copy(CHECKER, self.root / "scripts")
+        self.git("init", "-q")
+
+    def git(self, *arguments):
+        subprocess.run(["git", *arguments], cwd=self.root, check=True, capture_output=True)
+
+    def commit(self):
+        self.git("add", ".")
+        self.git("-c", "user.name=Lint Tests", "-c", "user.email=lint@example.test", "commit", "-qm", "Fixture")
+
+    def lint(self, *arguments):
+        return subprocess.run(
+            [sys.executable, "scripts/check-comments.py", *arguments],
+            cwd=self.root, capture_output=True, text=True,
+        )
+
+    def write(self, path, source):
+        file = self.root / path
+        file.parent.mkdir(exist_ok=True, parents=True)
+        file.write_text(source)
+
+    def test_finds_comments_without_flagging_literals_or_directives(self):
+        self.write("Package.swift", '// swift-tools-version: 6.0\nlet url = #"https://host/#anchor"#\n')
+        self.write("model.swift", 'let value = 1 /* outer /* inner */ body */\n')
+        self.write("example.py", 'text = "# string"  # trailing\n')
+        self.write("example.sh", '#!/bin/sh\ncat <<EOF\n# payload\nEOF\necho "# string" # trailing\n')
+        self.write(".gitignore", '\\#pattern\n# ignore comment\n')
+        self.write(".github/workflows/test.yml", '- run: | # YAML\n    echo "# literal" # shell\n')
+
+        result = self.lint("--inventory")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            ".github/workflows/test.yml:1: # YAML",
+            ".github/workflows/test.yml:2: # shell",
+            ".gitignore:2: # ignore comment",
+            "example.py:1: # trailing",
+            "example.sh:5: # trailing",
+            "model.swift:1: /* outer /* inner */ body */",
+        ])
+
+    def test_ratchet_rejects_duplicates_and_edits_and_accepts_deletion(self):
+        self.write("model.swift", "// existing\nlet value = 1\n")
+        self.commit()
+
+        self.write("model.swift", "\n// existing\nlet value = 1\n")
+        self.assertEqual(self.lint("--base", "HEAD").returncode, 0)
+        for changed in ("// existing\n// existing\n", "// edited\n"):
+            with self.subTest(changed=changed):
+                self.write("model.swift", changed + "let value = 1\n")
+                self.assertEqual(self.lint("--base", "HEAD").returncode, 1)
+
+        self.write("model.swift", "let value = 1\n")
+        self.assertEqual(self.lint("--base", "HEAD").returncode, 0)
+        self.commit()
+        self.write("model.swift", "// existing\nlet value = 1\n")
+        self.assertEqual(self.lint("--base", "HEAD").returncode, 1)
+
+    def test_staged_check_ignores_unstaged_comments(self):
+        self.write("model.swift", "let value = 1\n")
+        self.commit()
+        self.write("model.swift", "let value = 2\n")
+        self.git("add", "model.swift")
+        self.write("model.swift", "let value = 2  // unstaged\n")
+
+        self.assertEqual(self.lint("--base", "HEAD", "--staged").returncode, 0)
+        self.assertEqual(self.lint("--base", "HEAD").returncode, 1)

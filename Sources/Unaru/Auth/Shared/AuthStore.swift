@@ -1,12 +1,3 @@
-//
-//  AuthStore.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import Darwin
 import Foundation
 
@@ -169,7 +160,6 @@ struct FileAuthStore: AuthStore {
               metadata.st_mode & S_IFMT == kind, metadata.st_mode & 0o077 == 0
         else { return false }
         if let acl = acl_get_fd_np(descriptor, ACL_TYPE_EXTENDED) {
-            // An ACL can grant access beyond the POSIX mode bits.
             acl_free(UnsafeMutableRawPointer(acl))
             return false
         }

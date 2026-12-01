@@ -1,12 +1,3 @@
-//
-//  SavedSessionVerification.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 enum SavedSessionStatus {
     case signedOut
     case active(userID: String)

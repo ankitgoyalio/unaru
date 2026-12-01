@@ -1,16 +1,6 @@
-//
-//  AuthEnvironment.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import Darwin
 import Foundation
 
-/// Replaces the production boundary wiring only in the disposable process-test build.
 enum AuthEnvironment {
     private static var directory: URL {
         URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
@@ -61,7 +51,6 @@ private final class KiteFixture: URLProtocol, @unchecked Sendable {
             return
         }
 
-        // Leave the request in flight until the test has run the competing CLI.
         print("Kite fixture received request.")
         fflush(nil)
         guard readLine() != nil else {

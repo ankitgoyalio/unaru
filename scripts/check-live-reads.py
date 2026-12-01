@@ -114,7 +114,6 @@ def run_check(binary, arguments, validate, invalid_output):
         reason = "could not run executable"
     except UnicodeDecodeError:
         reason = "output is not UTF-8"
-    # Subprocess output can contain private account data, even on failure.
     print(f"FAIL {result_label} ({reason})", flush=True)
     return False
 

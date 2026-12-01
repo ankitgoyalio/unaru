@@ -13,12 +13,23 @@ jobs:
     name: SwiftFormat
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+          fetch-depth: 0
 
-      - name: Check Swift file headers
-        run: python3 scripts/check-swift-headers.py
+      - name: Check for new code comments
+        env:
+          COMMENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          python3 -m venv .build/comment-lint
+          .build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
+          .build/comment-lint/bin/python -B -m unittest discover -s Tests/CommentLint
+          if [[ "$COMMENT_BASE" =~ ^[0-9a-f]{40}$ && "$COMMENT_BASE" != 0000000000000000000000000000000000000000 ]]; then
+            .build/comment-lint/bin/python scripts/check-comments.py --base "$COMMENT_BASE"
+          else
+            .build/comment-lint/bin/python scripts/check-comments.py
+          fi
 
       - name: Check Swift formatting
         shell: bash

@@ -1,9 +1,3 @@
-"""Build and exercise the CLI with disposable Auth and Kite fixtures.
-
-Run with python3 Tests/AuthProcess/run.py on macOS, separately from swift test
-because both suites use the registered callback port.
-"""
-
 from contextlib import contextmanager
 import errno
 import json
@@ -85,7 +79,7 @@ def read_chunk(fd, deadline):
     except OSError as error:
         if error.errno != errno.EIO:
             raise
-        return b""  # A closed PTY can report EIO instead of EOF.
+        return b""
 
 
 def read_until(fd, marker, transcript):
@@ -106,7 +100,6 @@ class AuthProcessTests(unittest.TestCase):
         shutil.copytree(ROOT / "Sources", package / "Sources")
         for name in ("Package.swift", "Package.resolved"):
             shutil.copy(ROOT / name, package)
-        # Retain the SwiftPM test target without copying the full test suite.
         tests = package / "Tests" / "UnaruTests"
         tests.mkdir(parents=True)
         (tests / "Placeholder.swift").touch()
@@ -181,7 +174,6 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.token_path.stat().st_mode), 0o600)
 
     def run_auth(self, name, stdin=subprocess.DEVNULL):
-        # Prevent the setup wizard from finding a real browser opener.
         return subprocess.run(self.command(name), cwd=self.state, stdin=stdin,
                               env={"PATH": ""}, capture_output=True, timeout=TIMEOUT)
 
@@ -695,7 +687,6 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(self.auth_directory.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(self.credentials_path.stat().st_mode), 0o600)
 
-        # An unrelated listener still gets the port-specific error on retry.
         with socket.socket() as listener:
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             listener.bind(("127.0.0.1", 8765))
@@ -714,7 +705,6 @@ class AuthProcessTests(unittest.TestCase):
         self.assertEqual(logout.stdout, b"No Kite Session is saved.\n")
 
     def assert_login_output_private(self, output):
-        # The sign-in URL includes Kite's public API key by design.
         remainder = b"\n".join(line for line in output.splitlines()
                                if not line.startswith(b"https://kite.zerodha.com/connect/login?"))
         self.assert_hidden(remainder)
@@ -794,7 +784,6 @@ class AuthProcessTests(unittest.TestCase):
                 output.extend(next_output)
                 self.assertEqual(self.kite_requests(), [])
                 self.assertNotIn(invalid.encode(), output[start:])
-            # Exceed the macOS canonical input limit with a valid extra parameter.
             os.write(terminal, callback.encode() + b"&extra=" + b"a" * 1800 + b"\n")
             self.finish_interactive_login(pid, terminal, output)
 

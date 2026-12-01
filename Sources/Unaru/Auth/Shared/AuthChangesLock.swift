@@ -1,17 +1,6 @@
-//
-//  AuthChangesLock.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import Darwin
 import Foundation
 
-/// Hold across each Auth command, including Kite requests and browser sign-in.
-/// A delayed response for an older session must never clear a newer token.
 struct AuthChangesLock {
     private let descriptor: Int32
 

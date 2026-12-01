@@ -1,12 +1,3 @@
-//
-//  KiteSessionClient.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import Foundation
 import KiteConnect
 
@@ -21,7 +12,6 @@ struct KiteSessionClient {
         KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
     }
 
-    /// A nil result means Kite definitively rejected the access token.
     private func read<Value>(
         accessToken: String,
         apiKey: String,
@@ -49,7 +39,6 @@ struct KiteSessionClient {
         }
     }
 
-    /// A nil result means Kite definitively rejected the access token.
     func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
         let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
         let profile = try await read(accessToken: accessToken, apiKey: apiKey, failure: verificationFailure) { client in

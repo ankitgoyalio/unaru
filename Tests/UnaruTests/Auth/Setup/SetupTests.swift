@@ -1,12 +1,3 @@
-//
-//  SetupTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
 import ArgumentParser
 import Foundation
 import Testing
@@ -64,7 +55,6 @@ struct SetupTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        // Intercept the template's browser launch without opening an external page.
         let launch = directory.appendingPathComponent("launch")
         for opener in ["wslview", "explorer.exe", "xdg-open", "open"] {
             let executable = directory.appendingPathComponent(opener)
