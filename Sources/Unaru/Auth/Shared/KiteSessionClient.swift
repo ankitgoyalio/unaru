@@ -22,34 +22,53 @@ struct KiteSessionClient {
     }
 
     /// A nil result means Kite definitively rejected the access token.
-    func holdings(accessToken: String, apiKey: String) async throws -> [Holding]? {
+    private func read<Value>(
+        accessToken: String,
+        apiKey: String,
+        failure: AuthFailure,
+        _ request: (KiteConnectClient) async throws -> Value
+    ) async throws -> Value? {
         let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
         do {
-            return try await client.holdings()
+            return try await request(client)
         } catch let KiteError.service(error) where error.isSessionExpired {
             return nil
         } catch {
             try Task.checkCancellation()
-            throw AuthFailure("Could not load Equity Holdings from Kite. Try again.")
+            throw failure
+        }
+    }
+
+    func holdings(accessToken: String, apiKey: String) async throws -> [Holding]? {
+        try await read(
+            accessToken: accessToken,
+            apiKey: apiKey,
+            failure: AuthFailure("Could not load Equity Holdings from Kite. Try again.")
+        ) { client in
+            try await client.holdings()
         }
     }
 
     /// A nil result means Kite definitively rejected the access token.
     func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
-        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
         let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
-        let profile: UserProfile
-        do {
-            profile = try await client.profile()
-        } catch let KiteError.service(error) where error.isSessionExpired {
-            return nil
-        } catch {
-            try Task.checkCancellation()
-            throw verificationFailure
+        let profile = try await read(accessToken: accessToken, apiKey: apiKey, failure: verificationFailure) { client in
+            try await client.profile()
         }
+        guard let profile else { return nil }
 
         guard !profile.userID.isEmpty else { throw verificationFailure }
         return profile.userID
+    }
+
+    func margins(accessToken: String, apiKey: String) async throws -> AccountMargins? {
+        try await read(
+            accessToken: accessToken,
+            apiKey: apiKey,
+            failure: AuthFailure("Could not load funds from Kite. Try again.")
+        ) { client in
+            try await client.margins()
+        }
     }
 
     func revoke(accessToken: String, apiKey: String) async throws {
@@ -64,6 +83,26 @@ struct KiteSessionClient {
             throw unconfirmed
         }
         guard revoked else { throw unconfirmed }
+    }
+
+    func netPositions(accessToken: String, apiKey: String) async throws -> [Position]? {
+        try await read(
+            accessToken: accessToken,
+            apiKey: apiKey,
+            failure: AuthFailure("Could not load Net Positions from Kite. Try again.")
+        ) { client in
+            try await client.positions().net
+        }
+    }
+
+    func orders(accessToken: String, apiKey: String) async throws -> [Order]? {
+        try await read(
+            accessToken: accessToken,
+            apiKey: apiKey,
+            failure: AuthFailure("Could not load Orders from Kite. Try again.")
+        ) { client in
+            try await client.orders()
+        }
     }
 
     func exchange(requestToken: String, credentials: ApplicationCredentials) async throws -> UserSession {

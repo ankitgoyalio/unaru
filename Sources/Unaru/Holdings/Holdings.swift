@@ -21,29 +21,16 @@ struct Holdings: AsyncParsableCommand {
     var details = false
 
     func run() async throws {
-        let store = AuthEnvironment.makeStore()
-        guard let accessToken = try store.loadAccessToken(),
-              let credentials = try store.loadCredentials()
-        else { throw AuthFailure("Signed out. Run unaru auth login to sign in.") }
-
-        let client = AuthEnvironment.makeKiteClient()
-        guard let holdings = try await client.holdings(
-            accessToken: accessToken,
-            apiKey: credentials.apiKey
-        ) else {
-            throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
+        let holdings = try await readSavedSession { client, accessToken, apiKey in
+            try await client.holdings(accessToken: accessToken, apiKey: apiKey)
         }
         if json {
-            let data: Data
-            let encoder = JSONEncoder()
-            do {
-                data = try details
-                    ? encoder.encode(holdings.map(HoldingDetails.init))
-                    : encoder.encode(holdings.map(HoldingSummary.init))
-            } catch {
-                throw AuthFailure("Could not format Equity Holdings as JSON.")
+            let failureMessage = "Could not format Equity Holdings as JSON."
+            if details {
+                try ReadCommandOutput.printJSON(holdings.map(HoldingDetails.init), failureMessage: failureMessage)
+            } else {
+                try ReadCommandOutput.printJSON(holdings.map(HoldingSummary.init), failureMessage: failureMessage)
             }
-            print(String(decoding: data, as: UTF8.self))
         } else if holdings.isEmpty {
             print("No equity holdings found.")
         } else if details {
@@ -60,32 +47,20 @@ struct Holdings: AsyncParsableCommand {
     }
 
     private var priceFormat: FloatingPointFormatStyle<Double> {
-        .number
-            .locale(Locale(identifier: "en_US_POSIX"))
-            .grouping(.never)
-            .precision(.fractionLength(2...))
+        ReadCommandOutput.numberFormat(minimumFractionDigits: 2)
     }
 
     private func printTable(_ holdings: [HoldingSummary]) {
         let header = ["Symbol", "Exchange", "Qty", "T1 Qty", "Avg Buy Price", "Last Price", "P&L"]
         let priceFormat = priceFormat
-        let rows = [header] + holdings.map { holding in
+        let rows = holdings.map { holding in
             [
                 holding.tradingSymbol, holding.exchange, String(holding.quantity), String(holding.t1Quantity),
                 holding.averagePrice.formatted(priceFormat), holding.lastPrice.formatted(priceFormat),
                 holding.pnl.formatted(priceFormat),
             ]
         }
-        let widths = header.indices.map { column in
-            rows.map { $0[column].count }.max() ?? 0
-        }
-        for row in rows {
-            let cells = row.enumerated().map { column, value in
-                let padding = String(repeating: " ", count: widths[column] - value.count)
-                return column < 2 ? value + padding : padding + value
-            }
-            print(cells.joined(separator: "  "))
-        }
+        ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 2)
     }
 
     private func printDetails(_ holding: Holding) {

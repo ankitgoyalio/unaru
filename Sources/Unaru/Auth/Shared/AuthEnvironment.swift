@@ -7,21 +7,19 @@
 //  Copyright (c) 2026 Ankit Goyal
 //
 
-import AppKit
 import Darwin
 import Foundation
 
 enum AuthEnvironment {
     static func makeStore() -> any AuthStore {
-        KeychainAuthStore()
+        let directory = FileManager.default
+            .homeDirectoryForCurrentUser
+            .appendingPathComponent(".unaru", isDirectory: true)
+        return FileAuthStore(directory: directory)
     }
 
     static func makeKiteClient() -> KiteSessionClient {
         KiteSessionClient()
-    }
-
-    static func openBrowser(_ url: URL) -> Bool {
-        NSWorkspace.shared.open(url)
     }
 
     static func lockDirectory() -> URL? {

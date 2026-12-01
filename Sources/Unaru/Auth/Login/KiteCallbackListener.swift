@@ -55,8 +55,7 @@ struct KiteCallbackListener {
         Darwin.close(socket)
     }
 
-    func receiveRequestToken(state: String, timeout: Duration) async throws -> String {
-        let deadline = ContinuousClock.now + timeout
+    func receiveRequestToken(state: String, deadline: ContinuousClock.Instant) async throws -> String? {
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
             let connection = accept(socket, nil, nil)
@@ -67,10 +66,10 @@ struct KiteCallbackListener {
             } else if errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR || errno == ECONNABORTED {
                 try await pause(until: deadline)
             } else {
-                throw AuthFailure("Could not receive the Kite sign-in callback.")
+                return nil
             }
         }
-        throw AuthFailure("Kite sign-in timed out. Run unaru auth login to try again.")
+        return nil
     }
 
     private func handle(_ connection: Int32, state: String, deadline: ContinuousClock.Instant) async throws -> String? {
@@ -110,10 +109,22 @@ struct KiteCallbackListener {
         guard fields.count == 3, fields[0] == "GET", fields[2].starts(with: "HTTP/1."),
               fields[1].starts(with: "/"),
               let target = URLComponents(string: String(fields[1])),
-              target.host == nil, target.fragment == nil, target.percentEncodedPath == path,
-              let query = target.queryItems
+              target.host == nil, target.fragment == nil
         else { return nil }
 
+        return requestToken(in: target, state: state)
+    }
+
+    static func requestToken(inPastedURL url: String, state: String) -> String? {
+        guard let target = URLComponents(string: url),
+              target.scheme == "http", target.host == "127.0.0.1", target.port == Int(port),
+              target.user == nil, target.password == nil, target.fragment == nil
+        else { return nil }
+        return requestToken(in: target, state: state)
+    }
+
+    private static func requestToken(in target: URLComponents, state: String) -> String? {
+        guard target.percentEncodedPath == path, let query = target.queryItems else { return nil }
         let states = query.filter { $0.name == "state" }
         let tokens = query.filter { $0.name == "request_token" }
         guard states.count == 1, states[0].value == state,

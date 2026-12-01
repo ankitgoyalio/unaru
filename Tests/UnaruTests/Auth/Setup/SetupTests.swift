@@ -106,6 +106,6 @@ struct SetupTests {
         #expect(output.contains("existing application"))
         #expect(try store.loadCredentials() == ApplicationCredentials(apiKey: "test-key", apiSecret: "test-secret"))
         #expect(try store.loadAccessToken() == nil)
-        #expect(terminal.output == ["Kite Connect Application credentials saved in Keychain. Run unaru auth login to sign in."])
+        #expect(terminal.output == ["Kite Connect Application credentials saved in ~/.unaru/.env. Run unaru auth login to sign in."])
     }
 }

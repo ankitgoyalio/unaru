@@ -1,8 +1,8 @@
 # unaru
 
 Unaru connects to Zerodha's Kite Connect API. It requires macOS 13 or later and
-Swift 6.0 or later to build. Sign in with a browser on the Mac or use SSH port
-forwarding to sign in from another device.
+Swift 6.0 or later to build. Sign in with a browser on the Mac or paste the
+callback URL from a browser on another device.
 
 ## Build from source
 
@@ -35,42 +35,58 @@ under **My Apps**. The free Personal API plan is sufficient for Unaru auth.
 Set or verify the exact Redirect URL `http://127.0.0.1:8765/kite/callback`.
 [Zerodha's application setup guide](https://support.zerodha.com/category/trading-and-markets/general-kite/kite-api/articles/how-do-i-sign-up-for-kite-connect)
 
-Enter the API key and API secret at Unaru's prompts. Both inputs are hidden and
-saved in macOS Keychain for your macOS user. Setup asks before replacing saved
-credentials. If a Kite Session is still saved, run logout before replacing the
-credentials.
+Enter the API key and API secret at Unaru's hidden prompts. Unaru saves them in
+`~/.unaru/.env`, shared across worktrees for your macOS user. Setup asks before
+replacing saved credentials. If a Kite Session is still saved, run logout before
+replacing the credentials.
 
 ```sh
 .build/release/unaru auth login
 ```
 
-Complete Zerodha sign-in in the default browser within five minutes, then return
-to the terminal to see your Zerodha user ID. Press Control-C to cancel. If port
-8765 is occupied, free the port before retrying. If you already registered the
-exact Redirect URL, you can start with login and enter credentials when prompted.
-With a saved session, login checks it with Kite first and reuses it if active.
+Open the printed link and complete Zerodha sign-in within five minutes. On the
+Mac running Unaru, the browser normally delivers the callback automatically.
+Return to the terminal to see your Zerodha user ID. Press Control-C to cancel.
+If you already registered the exact Redirect URL, you can start with login and
+enter credentials when prompted. Login checks a saved session with Kite first
+and reuses it if active.
 
-### Sign in over SSH
+If you previously used a Keychain-based build, enter your existing Kite Connect
+Application credentials again when prompted. Unaru stores the new session in
+`~/.unaru/access-token`.
 
-On the device where you will open the browser, connect to the Mac with an SSH
-server that permits local port forwarding. Replace `user@mac-host` with your SSH
-destination. A Tailscale hostname also works.
+### Set up `.env` manually
+
+If you already have a Kite Connect Application registered with the callback
+above, create `~/.unaru` with permissions `700` and `~/.unaru/.env` with
+permissions `600`. Edit the file locally and enter one assignment per line.
+
+```dotenv
+KITE_API_KEY=your_api_key
+KITE_API_SECRET=your_api_secret
+```
+
+Use literal values without quotes. Unaru accepts blank lines and lines starting
+with `#`. The credentials and session files contain plaintext secrets, so keep
+them in your private home directory.
+
+### Sign in from another device
+
+Run `unaru auth login` in an interactive terminal on the Mac, including over
+SSH. Open the printed link on the other device and complete sign-in. If the
+callback page fails to load, copy the full URL from the browser address bar and
+paste it into the same running Unaru terminal. Press Return to submit it. The
+terminal hides what you paste. Keep both URLs private.
+
+If Unaru can’t listen on port 8765, use the same paste flow with a browser on
+another device. In a terminal with redirected stdin, sign-in requires a
+loopback callback. An SSH tunnel can forward port 8765 from the browser device
+to the Mac running Unaru for automatic delivery. Run this on the browser device
+and run `unaru auth login` in the resulting SSH session.
 
 ```sh
 ssh -o ExitOnForwardFailure=yes -L 127.0.0.1:8765:127.0.0.1:8765 user@mac-host
 ```
-
-From the checkout on the Mac, run this in the SSH session and leave it open.
-
-```sh
-.build/release/unaru auth login --no-browser
-```
-
-Open the printed sign-in link in the browser on the device that started the
-tunnel. Kite uses the registered `http://127.0.0.1:8765/kite/callback` redirect,
-and the tunnel sends the callback to Unaru on the Mac. If Unaru already has an
-active Kite Session, it reports that you are signed in and skips the link.
-Keep the printed link and browser callback URL private.
 
 ## Check status and sign out
 
@@ -87,7 +103,64 @@ because Kite is unavailable, the saved session is kept so you can retry.
 Logout revokes the Kite Session and clears the access token. It also clears an
 already invalid session, and it succeeds if you are already signed out. If Kite
 cannot confirm logout, Unaru keeps the token so you can retry. The application
-credentials stay in Keychain for the next login.
+credentials stay in `~/.unaru/.env` for the next login.
+
+## View Available Funds and Used Margin
+
+```sh
+.build/release/unaru funds
+.build/release/unaru funds --json
+```
+
+Both modes use your saved Kite Session. The table lists Segment, Enabled,
+Available Funds, and Used Margin, with at least two decimal places for amounts.
+Equity appears first. Commodity follows when Kite returns it. Disabled segments
+show their reported balances.
+
+With `--json`, stdout contains an array in the same order with the following
+fields per segment. Amounts retain Kite's numeric values independently of table
+formatting.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `segment` | String | `equity` or `commodity` |
+| `enabled` | Boolean | Whether Kite reports the segment as enabled |
+| `availableFunds` | Number | Net trading balance reported by Kite |
+| `usedMargin` | Number | Total margin used, reported as `utilised.debits` by Kite |
+
+On failure, the command exits nonzero, leaves stdout empty, and writes a
+sanitized diagnostic to stderr. If the session is missing or rejected, run
+`unaru auth login`.
+
+## View Net Positions
+
+```sh
+.build/release/unaru positions
+.build/release/unaru positions --json
+```
+
+The command uses your saved Kite Session to read Net Positions in Kite's
+returned order, including zero-quantity rows with reported P&L. The table and
+JSON array contain the same rows and fields.
+
+| Table column | JSON field | JSON type | Meaning |
+| --- | --- | --- | --- |
+| Symbol | `tradingSymbol` | String | Trading symbol reported by Kite |
+| Exchange | `exchange` | String | Exchange reported by Kite |
+| Product | `product` | String | Trading product reported by Kite |
+| Qty | `quantity` | Integer number | Signed net quantity |
+| Avg Price | `averagePrice` | Number | Average price reported by Kite |
+| Last Price | `lastPrice` | Number | Last traded price |
+| P&L | `pnl` | Number | Profit or loss reported by Kite |
+
+The table shows prices and P&L with at least two decimal places. JSON keeps
+those values numeric and preserves their precision independently of the table.
+An empty net view exits successfully and prints `No net positions found.` or
+`[]` with `--json`.
+
+Failures exit nonzero with empty stdout and a diagnostic on stderr. If the
+session is missing or Kite rejects it, run `unaru auth login` and try again.
+The command leaves your saved session intact.
 
 ## View Equity Holdings
 
@@ -136,6 +209,34 @@ optional field is `null`, and a reported zero stays numeric.
 An empty account exits successfully and prints `[]` in either JSON mode or
 `No equity holdings found.` in either terminal mode. On failure, the command
 exits nonzero, leaves stdout empty, and writes a sanitized diagnostic to stderr.
+
+## View today's Orders
+
+```sh
+.build/release/unaru orders
+.build/release/unaru orders --json
+```
+
+`orders` uses your saved Kite Session to fetch today's order book. The terminal
+table and JSON array contain the same Orders in the sequence Kite returns them.
+Placement times and statuses appear as supplied by Kite. Table quantities omit
+unnecessary trailing zeros.
+
+| Table column | JSON field | JSON type | Meaning |
+| --- | --- | --- | --- |
+| Order ID | `orderID` | String | Order identifier |
+| Placement Time | `orderTimestamp` | String | Placement timestamp |
+| Symbol | `tradingSymbol` | String | Trading symbol |
+| Exchange | `exchange` | String | Exchange |
+| Side | `transactionType` | String | Buy or sell side reported by Kite |
+| Status | `status` | String | Current status reported by Kite |
+| Qty | `quantity` | Number | Requested quantity |
+| Filled Qty | `filledQuantity` | Number | Filled quantity |
+
+An empty order book exits successfully and prints `No orders found for today.`
+in the terminal or `[]` with `--json`. On failure, the command exits nonzero
+with empty stdout and a diagnostic on stderr. If your session is missing or
+Kite rejects it, run `unaru auth login`.
 
 ## Check and format Swift code before committing
 

@@ -24,8 +24,9 @@ setup and sign-in.
    URL `http://127.0.0.1:8765/kite/callback` on the acceptance application, or
    verify that Kite already saved that exact value. On a rerun, confirm
    replacement for the acceptance credentials. Verify both entries are hidden
-   and setup confirms the Keychain save.
-4. Run `.build/release/unaru auth login` and sign in normally in the browser.
+   and setup confirms the save to `~/.unaru/.env`. Verify the directory mode is
+   `700` and the file mode is `600` using file metadata.
+4. Run `.build/release/unaru auth login` and open the printed link in the browser.
    Confirm the browser displays `Kite sign-in callback received. Return to your
    terminal.` at the registered loopback address and that the CLI prints
    `Signed in as <user ID>.`. The listener serves that callback message only
@@ -38,9 +39,13 @@ setup and sign-in.
 6. Immediately run `.build/release/unaru auth logout`. Confirm exit code 0
    and `Signed out of Kite.`. Run status again and confirm it reports
    `Signed out` with a nonzero exit code. Run logout again and confirm it exits
-   0 and says `No Kite Session is saved.`. Credentials stay saved in Keychain,
+   0 and says `No Kite Session is saved.`. Credentials stay in `~/.unaru/.env`,
    so the next run can use the same acceptance application. If a run fails
    after login, clean up with logout. Retry logout if Kite cannot confirm it.
+7. Repeat login with a browser on another device and no tunnel. Copy the full
+   callback URL from the browser address bar and paste it into the same Unaru
+   terminal. Confirm the paste is hidden and the CLI reports sign-in success.
+   Run status and logout again to confirm the session works and clean it up.
 
 In Fish, run `echo $status` immediately after each command whose exit code you
 want to record. In Bash or Zsh, use `echo $?`.
@@ -54,8 +59,9 @@ applicable and a short sanitized description for any failed or pending step.
 | Check | Evidence to record |
 | --- | --- |
 | Source build | Release build exit code and Auth help listing all four commands |
-| Setup | Exact registered Redirect URL, hidden entry for both credentials, and Keychain save confirmation |
+| Setup | Exact registered Redirect URL, hidden entry for both credentials, and `.env` save and owner-only permissions confirmed |
 | Browser login | Callback accepted at the registered loopback address, matching per-attempt state confirmed by the callback page, and CLI sign-in exit code |
+| Pasted callback | Hidden input from a browser on another device and CLI sign-in exit code |
 | Live status | Exit code and whether both login and status matched the expected Zerodha user ID |
 | Logout | First logout exit code and confirmation, subsequent signed-out status and its nonzero exit code, and repeated logout exit code |
 
