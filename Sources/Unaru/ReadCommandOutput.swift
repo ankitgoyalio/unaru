@@ -36,8 +36,12 @@ enum ReadCommandOutput {
         do {
             data = try JSONEncoder().encode(value)
         } catch {
-            throw AuthFailure(failureMessage)
+            throw CLIError(errorDescription: failureMessage)
         }
         print(String(decoding: data, as: UTF8.self))
     }
+}
+
+private struct CLIError: LocalizedError {
+    let errorDescription: String?
 }

@@ -32,7 +32,8 @@ extension Auth {
                 throw AuthFailure("Could not find the Kite Connect Application credentials for the saved session.")
             }
 
-            try await kite.revoke(accessToken: accessToken, apiKey: credentials.apiKey)
+            let session = KiteSession(apiKey: credentials.apiKey, accessToken: accessToken)
+            try await kite.revoke(using: session)
             try store.clearAccessToken()
             terminal.write("Signed out of Kite.")
         }

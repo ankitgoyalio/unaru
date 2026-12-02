@@ -204,7 +204,8 @@ and additional Kite fields for each holding in the terminal. Combine
 When present, `mtf` has five numeric fields. The `quantity` and `usedQuantity`
 fields are integers. The `averagePrice`, `value`, and `initialMargin` fields are
 numbers. All detailed fields are present in detailed JSON. An unavailable
-optional field is `null`, and a reported zero stays numeric.
+optional field is `null`, including a blank collateral type from Kite. A
+reported zero stays numeric.
 
 An empty account exits successfully and prints `[]` in either JSON mode or
 `No equity holdings found.` in either terminal mode. On failure, the command

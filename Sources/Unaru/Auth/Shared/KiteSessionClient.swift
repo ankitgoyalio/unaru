@@ -10,6 +10,11 @@
 import Foundation
 import KiteConnect
 
+struct KiteSession {
+    let apiKey: String
+    let accessToken: String
+}
+
 struct KiteSessionClient {
     private let session: URLSession
 
@@ -17,17 +22,16 @@ struct KiteSessionClient {
         self.session = session
     }
 
-    private func authenticatedClient(accessToken: String, apiKey: String) -> KiteConnectClient {
-        KiteConnectClient(apiKey: apiKey, accessToken: accessToken, session: session)
+    private func authenticatedClient(for kiteSession: KiteSession) -> KiteConnectClient {
+        KiteConnectClient(apiKey: kiteSession.apiKey, accessToken: kiteSession.accessToken, session: session)
     }
 
     private func read<Value>(
-        accessToken: String,
-        apiKey: String,
+        using kiteSession: KiteSession,
         failure: AuthFailure,
         _ request: (KiteConnectClient) async throws -> Value
     ) async throws -> Value? {
-        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+        let client = authenticatedClient(for: kiteSession)
         do {
             return try await request(client)
         } catch let KiteError.service(error) where error.isSessionExpired {
@@ -38,19 +42,18 @@ struct KiteSessionClient {
         }
     }
 
-    func holdings(accessToken: String, apiKey: String) async throws -> [Holding]? {
+    func holdings(using kiteSession: KiteSession) async throws -> [Holding]? {
         try await read(
-            accessToken: accessToken,
-            apiKey: apiKey,
+            using: kiteSession,
             failure: AuthFailure("Could not load Equity Holdings from Kite. Try again.")
         ) { client in
             try await client.holdings()
         }
     }
 
-    func verifiedUserID(accessToken: String, apiKey: String) async throws -> String? {
+    func verifiedUserID(using kiteSession: KiteSession) async throws -> String? {
         let verificationFailure = AuthFailure("Could not verify the Kite Session. Try again.")
-        let profile = try await read(accessToken: accessToken, apiKey: apiKey, failure: verificationFailure) { client in
+        let profile = try await read(using: kiteSession, failure: verificationFailure) { client in
             try await client.profile()
         }
         guard let profile else { return nil }
@@ -59,18 +62,17 @@ struct KiteSessionClient {
         return profile.userID
     }
 
-    func margins(accessToken: String, apiKey: String) async throws -> AccountMargins? {
+    func margins(using kiteSession: KiteSession) async throws -> AccountMargins? {
         try await read(
-            accessToken: accessToken,
-            apiKey: apiKey,
+            using: kiteSession,
             failure: AuthFailure("Could not load funds from Kite. Try again.")
         ) { client in
             try await client.margins()
         }
     }
 
-    func revoke(accessToken: String, apiKey: String) async throws {
-        let client = authenticatedClient(accessToken: accessToken, apiKey: apiKey)
+    func revoke(using kiteSession: KiteSession) async throws {
+        let client = authenticatedClient(for: kiteSession)
         let unconfirmed = AuthFailure("Kite could not confirm logout. Run unaru auth logout to retry.")
         let revoked: Bool
         do {
@@ -83,20 +85,18 @@ struct KiteSessionClient {
         guard revoked else { throw unconfirmed }
     }
 
-    func netPositions(accessToken: String, apiKey: String) async throws -> [Position]? {
+    func netPositions(using kiteSession: KiteSession) async throws -> [Position]? {
         try await read(
-            accessToken: accessToken,
-            apiKey: apiKey,
+            using: kiteSession,
             failure: AuthFailure("Could not load Net Positions from Kite. Try again.")
         ) { client in
             try await client.positions().net
         }
     }
 
-    func orders(accessToken: String, apiKey: String) async throws -> [Order]? {
+    func orders(using kiteSession: KiteSession) async throws -> [Order]? {
         try await read(
-            accessToken: accessToken,
-            apiKey: apiKey,
+            using: kiteSession,
             failure: AuthFailure("Could not load Orders from Kite. Try again.")
         ) { client in
             try await client.orders()

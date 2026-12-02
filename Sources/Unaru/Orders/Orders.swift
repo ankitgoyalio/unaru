@@ -18,8 +18,8 @@ struct Orders: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let orders = try await readSavedSession { client, accessToken, apiKey in
-            try await client.orders(accessToken: accessToken, apiKey: apiKey)
+        let orders = try await readSavedSession { client, session in
+            try await client.orders(using: session)
         }
         let summaries = orders.map(OrderSummary.init)
         if json {
