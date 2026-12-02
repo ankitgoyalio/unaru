@@ -19,7 +19,8 @@ func verifySavedSession(in store: any AuthStore, using kite: KiteSessionClient) 
         throw AuthFailure("Could not verify the Kite Session. Try again.")
     }
 
-    if let userID = try await kite.verifiedUserID(accessToken: accessToken, apiKey: credentials.apiKey) {
+    let session = KiteSession(apiKey: credentials.apiKey, accessToken: accessToken)
+    if let userID = try await kite.verifiedUserID(using: session) {
         return .active(userID: userID)
     }
     try store.clearAccessToken()

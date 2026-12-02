@@ -73,6 +73,26 @@ class WriteEnvironmentTests(unittest.TestCase):
                 self.assertEqual(self.env_file.read_text(), "KEEP=old\nTOKEN=old\n")
                 self.assertEqual(list(self.directory.glob(".env*")), [self.env_file])
 
+    def test_backticks_in_double_quoted_defaults_do_not_prefill(self):
+        for value, expected_code, expected_output in (
+            ('"plain text"', 0, "plain text"),
+            ('"`example`"', 1, ""),
+            ("'`example`'", 0, "`example`"),
+        ):
+            with self.subTest(value=value):
+                self.env_file.write_text(f"TOKEN={value}\n")
+                result = subprocess.run(
+                    ["/bin/bash", "-s", "--", str(TEMPLATE)],
+                    cwd=self.directory,
+                    env={"PATH": "/usr/bin:/bin", "ENV_FILE": str(self.env_file)},
+                    input='source "$1"\n_existing TOKEN\n',
+                    text=True,
+                    capture_output=True,
+                    timeout=5,
+                )
+                self.assertEqual(result.returncode, expected_code, result.stderr)
+                self.assertEqual(result.stdout, expected_output)
+
 
 if __name__ == "__main__":
     unittest.main()

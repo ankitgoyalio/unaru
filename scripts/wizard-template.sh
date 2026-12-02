@@ -74,7 +74,7 @@ _existing() {
   if [[ "$value" == \'*\' ]]; then value="${value:1:${#value}-2}"; value="${value//"$sq"/\'}"
   elif [[ "$value" == \"*\" ]]; then
     value="${value:1:${#value}-2}"
-    [[ "$value" == *[\\\$\"]* ]] && return 1
+    [[ "$value" == *[\\\$\"\`]* ]] && return 1
   fi
   printf '%s' "$value"
 }

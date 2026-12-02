@@ -34,16 +34,39 @@ ORDERS = {
     "transactionType": str, "status": str, "quantity": NUMBER, "filledQuantity": NUMBER,
 }
 
+INTEGER = r"-?[0-9]+"
+AMOUNT = r"-?[0-9]+\.[0-9]{2,}"
+QUANTITY = r"-?[0-9]+(?:\.[0-9]*[1-9])?"
+COLUMN_GAP = re.compile(r" {2,}")
+
+HOLDING_TABLE = "Symbol  Exchange  Qty  T1 Qty  Avg Buy Price  Last Price  P&L"
+HOLDING_NUMBERS = (INTEGER, INTEGER, AMOUNT, AMOUNT, AMOUNT)
+HOLDING_DETAIL_LINES = (
+    r"  ISIN: .+",
+    rf"  Day change: (?:{AMOUNT}|Unavailable)",
+    rf"  Day change percentage: (?:{AMOUNT}%|Unavailable)",
+    rf"  Collateral quantity: {INTEGER}",
+    r"  Collateral type: .+",
+    rf"  Authorised quantity: {INTEGER}",
+    r"  Authorised date: .*",
+)
+AUTHORISATION_LINE = rf"    .+ \(.+\): {INTEGER}"
+MTF_LINES = (
+    rf"  MTF quantity: {INTEGER}",
+    rf"  MTF used quantity: {INTEGER}",
+    rf"  MTF average price: {AMOUNT}",
+    rf"  MTF value: {AMOUNT}",
+    rf"  MTF initial margin: {AMOUNT}",
+)
+
 READS = (
-    (("holdings",), "Symbol  Exchange  Qty  T1 Qty  Avg Buy Price  Last Price  P&L",
-     "No equity holdings found.", HOLDING),
-    (("holdings", "--details"), "Symbol  Exchange  Qty  T1 Qty  Avg Buy Price  Last Price  P&L",
-     "No equity holdings found.", HOLDING_DETAILS),
+    (("holdings",), HOLDING_TABLE, "No equity holdings found.", HOLDING, HOLDING_NUMBERS),
+    (("holdings", "--details"), HOLDING_TABLE, "No equity holdings found.", HOLDING_DETAILS, HOLDING_NUMBERS),
     (("positions",), "Symbol  Exchange  Product  Qty  Avg Price  Last Price  P&L",
-     "No net positions found.", POSITIONS),
-    (("funds",), "Segment  Enabled  Available Funds  Used Margin", None, FUNDS),
+     "No net positions found.", POSITIONS, (INTEGER, AMOUNT, AMOUNT, AMOUNT)),
+    (("funds",), "Segment  Enabled  Available Funds  Used Margin", None, FUNDS, (AMOUNT, AMOUNT)),
     (("orders",), "Order ID  Placement Time  Symbol  Exchange  Side  Status  Qty  Filled Qty",
-     "No orders found for today.", ORDERS),
+     "No orders found for today.", ORDERS, (QUANTITY, QUANTITY)),
 )
 
 
@@ -83,14 +106,61 @@ def valid_json(output, schema):
     return True
 
 
-def valid_table(output, header, empty, details):
+def matches_lines(lines, patterns):
+    return len(lines) == len(patterns) and all(re.fullmatch(pattern, line) for pattern, line in zip(patterns, lines))
+
+
+def valid_detail_lines(lines):
+    required_count = len(HOLDING_DETAIL_LINES)
+    if not matches_lines(lines[:required_count], HOLDING_DETAIL_LINES):
+        return False
+    optional_lines = lines[required_count:]
+    mtf_start = next((index for index, line in enumerate(optional_lines) if line.startswith("  MTF ")), len(optional_lines))
+    authorisations = optional_lines[:mtf_start]
+    mtf = optional_lines[mtf_start:]
+    return all(re.fullmatch(AUTHORISATION_LINE, line) for line in authorisations) and (
+        not mtf or matches_lines(mtf, MTF_LINES)
+    )
+
+
+def table_rows(lines, header, numbers):
+    if len(lines) < 2 or COLUMN_GAP.split(lines[0].rstrip()) != header.split("  "):
+        return None
+    text_column_count = len(header.split("  ")) - len(numbers)
+    starts = [0, *(gap.end() for gap in COLUMN_GAP.finditer(lines[0].rstrip()))][:text_column_count]
+    rows = []
+    for line in lines[1:]:
+        if any(line[end - 2:end] != "  " for end in starts[1:]):
+            return None
+        text = [line[start:end - 2].rstrip() for start, end in zip(starts, starts[1:])]
+        tail = COLUMN_GAP.split(line[starts[-1]:].rstrip())
+        if len(tail) <= len(numbers) or not matches_lines(tail[-len(numbers):], numbers):
+            return None
+        text.append("  ".join(tail[:-len(numbers)]).strip())
+        rows.append(text)
+    return rows
+
+
+def valid_table(output, header, empty, schema, numbers):
     if output.strip() == empty:
         return True
-    lines = output.strip().splitlines()
-    return (
-        len(lines) >= 2 and re.split(r" {2,}", lines[0]) == header.split("  ")
-        and (not details or any(line.startswith("  ISIN: ") for line in lines))
-    )
+    if schema is HOLDING_DETAILS:
+        for block in output.strip("\n").split("\n\n"):
+            lines = block.splitlines()
+            rows = table_rows(lines[:2], header, numbers)
+            if not rows or not all(rows[0]) or not valid_detail_lines(lines[2:]):
+                return False
+        return True
+    rows = table_rows(output.splitlines(), header, numbers)
+    if not rows:
+        return False
+    if schema is FUNDS:
+        return [segment for segment, _ in rows] in (["equity"], ["equity", "commodity"]) and all(
+            enabled in ("Yes", "No") for _, enabled in rows
+        )
+    if schema is ORDERS:
+        return all(all((order_id, symbol, exchange, side, status)) for order_id, _, symbol, exchange, side, status in rows)
+    return all(all(row) for row in rows)
 
 
 def run_check(binary, arguments, validate, invalid_output):
@@ -135,9 +205,9 @@ def main():
         return 1
 
     passed = True
-    for command, header, empty, schema in READS:
+    for command, header, empty, schema, numbers in READS:
         passed &= run_check(
-            binary, command, lambda output: valid_table(output, header, empty, "--details" in command),
+            binary, command, lambda output: valid_table(output, header, empty, schema, numbers),
             "unexpected table output",
         )
         passed &= run_check(

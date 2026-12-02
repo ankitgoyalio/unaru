@@ -21,8 +21,8 @@ struct Holdings: AsyncParsableCommand {
     var details = false
 
     func run() async throws {
-        let holdings = try await readSavedSession { client, accessToken, apiKey in
-            try await client.holdings(accessToken: accessToken, apiKey: apiKey)
+        let holdings = try await readSavedSession { client, session in
+            try await client.holdings(using: session)
         }
         if json {
             let failureMessage = "Could not format Equity Holdings as JSON."
@@ -73,7 +73,7 @@ struct Holdings: AsyncParsableCommand {
           Day change: \(dayChange ?? unavailable)
           Day change percentage: \(dayChangePercentage ?? unavailable)
           Collateral quantity: \(holding.collateralQuantity)
-          Collateral type: \(holding.collateralType ?? unavailable)
+          Collateral type: \(holding.availableCollateralType ?? unavailable)
           Authorised quantity: \(holding.authorisedQuantity)
           Authorised date: \(holding.authorisedDate ?? unavailable)
         """)

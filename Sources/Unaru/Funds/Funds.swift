@@ -20,8 +20,8 @@ struct Funds: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let margins = try await readSavedSession { client, accessToken, apiKey in
-            try await client.margins(accessToken: accessToken, apiKey: apiKey)
+        let margins = try await readSavedSession { client, session in
+            try await client.margins(using: session)
         }
 
         var balances = [SegmentBalance(segment: .equity, margins: margins.equity)]

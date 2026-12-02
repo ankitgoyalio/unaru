@@ -28,7 +28,7 @@ struct HoldingDetails: Encodable {
         try fields.encode(holding.dayChange, forKey: .dayChange)
         try fields.encode(holding.dayChangePercentage, forKey: .dayChangePercentage)
         try fields.encode(holding.collateralQuantity, forKey: .collateralQuantity)
-        try fields.encode(holding.collateralType, forKey: .collateralType)
+        try fields.encode(holding.availableCollateralType, forKey: .collateralType)
         try fields.encode(holding.authorisedQuantity, forKey: .authorisedQuantity)
         try fields.encode(holding.authorisedDate, forKey: .authorisedDate)
         try fields.encode(holding.authorisation, forKey: .authorisation)
@@ -49,5 +49,12 @@ struct HoldingDetails: Encodable {
             value = details.value
             initialMargin = details.initialMargin
         }
+    }
+}
+
+extension Holding {
+    var availableCollateralType: String? {
+        guard let collateralType, !collateralType.isEmpty else { return nil }
+        return collateralType
     }
 }

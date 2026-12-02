@@ -18,8 +18,8 @@ struct Positions: AsyncParsableCommand {
     var json = false
 
     func run() async throws {
-        let positions = try await readSavedSession { client, accessToken, apiKey in
-            try await client.netPositions(accessToken: accessToken, apiKey: apiKey)
+        let positions = try await readSavedSession { client, session in
+            try await client.netPositions(using: session)
         }
         let summaries = positions.map(PositionSummary.init)
         if json {

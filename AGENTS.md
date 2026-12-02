@@ -8,6 +8,11 @@ Issues and specs live in GitHub Issues for `ankitgoyalio/unaru`. For ticket oper
 
 This repo uses a single-context layout. Before working on domain concepts or architecture, read `docs/agents/domain.md`.
 
+### Wizard authoring
+
+When generating a setup wizard for this repository, including with `/wizard`,
+copy [scripts/wizard-template.sh](scripts/wizard-template.sh) as the starting template.
+
 ## CLI layout
 
 - **Command registration** lives in `Sources/Unaru/Unaru.swift` and
