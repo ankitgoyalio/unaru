@@ -300,7 +300,12 @@ python3 scripts/check-swift-headers.py
 swiftformat --lint Package.swift Sources Tests
 ```
 
-Use `--inventory` to list existing comments or omit `--base` for a strict check.
+To audit existing comments, run `.build/comment-lint/bin/python scripts/check-comments.py --inventory`.
+Read each comment alongside the code. Remove redundant or outdated comments,
+move decision rationale to [ADRs](docs/adr/), and track unresolved work in
+[GitHub Issues](docs/agents/issue-tracker.md).
+
+For a strict check, run the checker without `--base` or `--inventory`.
 CI uses the PR base commit or the pre-push commit on `main`. The checker covers
 Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
 GitHub workflows, and comments in lint configuration files.
@@ -320,8 +325,6 @@ the copyright notice from [LICENSE](LICENSE).
 //
 
 ```
-
-To repeat the audit, use the [delete-comment skill](.agents/skills/delete-comment/SKILL.md).
 
 To install the pre-commit hook, run the following in Fish after setting up the
 comment checker:
