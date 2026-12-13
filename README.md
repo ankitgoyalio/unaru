@@ -241,6 +241,9 @@ Kite rejects it, run `unaru auth login`.
 
 ## Development checks
 
+Pull requests into `main` must pass SwiftFormat and macOS Tests before merging.
+Only macOS Tests runs again on pushes to `main`.
+
 Run these checks from the package root on macOS. The Swift and CLI process
 suites use the same Auth callback port, so run them in sequence. The process
 suite builds a disposable CLI with Kite fixtures and temporary Auth state.
