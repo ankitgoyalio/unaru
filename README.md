@@ -293,20 +293,24 @@ to apply formatting or `swiftformat --lint Package.swift Sources Tests` to check
 SwiftFormat adds a filename header such as `// Example.swift` followed by a
 blank line to files in `Sources` and `Tests`.
 
-To install the pre-commit hook, run the following in Fish:
+To install SwiftFormat and the optional pre-commit hook in Fish, run the
+following from the package root. Git shares the installed hook across worktrees.
 
 ```fish
-brew install swiftformat git-format-staged
+brew install swiftformat
 set hook_path (git rev-parse --git-path hooks/pre-commit)
 if not test -e "$hook_path"
     install -m 755 .githooks/pre-commit "$hook_path"
 end
 ```
 
-If you already installed this project's hook, refresh it with
-`install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
-integrate the formatting step from `.githooks/pre-commit`. The hook formats
-staged Swift code while preserving unstaged edits.
+To replace an older copy of this project's hook, run
+`install -m 755 .githooks/pre-commit "$hook_path"`. If you have a custom hook,
+integrate the check from `.githooks/pre-commit` instead.
+
+The hook checks staged Swift content without changing the index or working
+tree. If formatting fails, run `swiftformat` on the reported file and stage
+the intended changes again. Use `git add -p` for partially staged files.
 
 ## Release acceptance
 
