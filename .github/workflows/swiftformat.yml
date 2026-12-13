@@ -16,32 +16,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-          fetch-depth: 0
-
-      - name: Check Swift file headers
-        run: python3 scripts/check-swift-headers.py
-
-      - name: Check for new code comments
-        env:
-          COMMENT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          python3 -m venv .build/comment-lint
-          .build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
-          .build/comment-lint/bin/python -B -m unittest discover -s Tests/CommentLint
-          if [[ "$COMMENT_BASE" =~ ^[0-9a-f]{40}$ && "$COMMENT_BASE" != 0000000000000000000000000000000000000000 ]]; then
-            .build/comment-lint/bin/python scripts/check-comments.py --base "$COMMENT_BASE"
-          else
-            .build/comment-lint/bin/python scripts/check-comments.py
-          fi
 
       - name: Check Swift formatting
-        shell: bash
+        env:
+          SWIFTFORMAT_VERSION: 0.64.8
+          SWIFTFORMAT_SHA256: 948ceac1e546861725c884027d67af936ceeea0e28ef52d269893e625559ce32
         run: |
-          swiftformat_dir=$(mktemp -d)
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/nicklockwood/SwiftFormat/releases/download/0.64.7/swiftformat_linux.zip \
-            --output "$swiftformat_dir/swiftformat.zip"
-          printf '%s  %s\n' '819aea026e1c630f46b234ed84481e56d9eb3cfe7024cd51b1af55169c8e13bb' \
-            "$swiftformat_dir/swiftformat.zip" | sha256sum --check
-          unzip -q "$swiftformat_dir/swiftformat.zip" -d "$swiftformat_dir"
-          "$swiftformat_dir/swiftformat_linux" --lint Package.swift Sources Tests --reporter github-actions-log
+          tool_dir="$(mktemp -d "${RUNNER_TEMP}/swiftformat.XXXXXX")"
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            "https://github.com/nicklockwood/SwiftFormat/releases/download/${SWIFTFORMAT_VERSION}/swiftformat_linux.zip" \
+            --output "$tool_dir/swiftformat.zip"
+          printf '%s  %s\n' "$SWIFTFORMAT_SHA256" "$tool_dir/swiftformat.zip" | sha256sum --check
+          unzip -q "$tool_dir/swiftformat.zip" -d "$tool_dir"
+          "$tool_dir/swiftformat_linux" --lint Package.swift Sources Tests --config .swiftformat --reporter github-actions-log

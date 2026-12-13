@@ -1,11 +1,4 @@
-//
-//  AuthSetup.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// AuthSetup.swift
 
 import ArgumentParser
 import Darwin

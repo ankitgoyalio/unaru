@@ -1,11 +1,4 @@
-//
-//  Positions.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// Positions.swift
 
 import ArgumentParser
 import Foundation
@@ -38,7 +31,7 @@ struct Positions: AsyncParsableCommand {
             [
                 position.tradingSymbol, position.exchange, position.product, String(position.quantity),
                 position.averagePrice.formatted(priceFormat), position.lastPrice.formatted(priceFormat),
-                position.pnl.formatted(priceFormat),
+                position.pnl.formatted(priceFormat)
             ]
         }
         ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 3)

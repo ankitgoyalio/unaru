@@ -282,52 +282,15 @@ swift build --security-path .build/security --only-use-versions-from-resolved-fi
 Use the same flags with `swift test` or a release build when the fingerprint
 error affects those commands. The process runner already uses `.build/security`.
 
-### Lint comments and format Swift code
+### Format Swift code
 
-Keep implementation decisions in [ADRs](docs/adr/). The comment check allows
-existing comments at their current paths and rejects new or edited comments.
-Deleting a comment removes its allowance when the change merges. The rule
-exempts valid Swift file headers, shell shebangs, the SwiftPM tools-version
-directive, and `.gitignore` comments.
+Use [SwiftFormat 0.64.8](https://github.com/nicklockwood/SwiftFormat/releases/tag/0.64.8)
+to match CI. From the package root, run `swiftformat Package.swift Sources Tests`
+to apply formatting or `swiftformat --lint Package.swift Sources Tests` to check it.
+SwiftFormat adds a filename header such as `// Example.swift` followed by a
+blank line to files in `Sources` and `Tests`.
 
-Set up the comment checker from the package root and run the local checks:
-
-```sh
-python3 -m venv .build/comment-lint
-.build/comment-lint/bin/python -m pip install -r scripts/comment-lint-requirements.txt
-python3 scripts/check-swift-headers.py
-.build/comment-lint/bin/python scripts/check-comments.py --base origin/main
-swiftformat --lint Package.swift Sources Tests
-```
-
-To audit existing comments, run `.build/comment-lint/bin/python scripts/check-comments.py --inventory`.
-Read each comment alongside the code. Remove redundant or outdated comments,
-move decision rationale to [ADRs](docs/adr/), and track unresolved work in
-[GitHub Issues](docs/agents/issue-tracker.md).
-
-For a strict check, run the checker without `--base` or `--inventory`.
-CI uses the PR base commit or the pre-push commit on `main`. The checker covers
-Swift, Python, shell scripts and hooks, YAML comments, literal shell blocks in
-GitHub workflows, and comments in lint configuration files.
-
-Swift files in `Sources` and `Tests` start with the following header and a blank
-line. Use the actual filename, author, and creation date (`YYYY/MM/DD`) and
-the copyright notice from [LICENSE](LICENSE).
-
-```swift
-//
-//  Example.swift
-//  Unaru
-//
-//  Created by Your Name on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
-
-```
-
-To install the pre-commit hook, run the following in Fish after setting up the
-comment checker:
+To install the pre-commit hook, run the following in Fish:
 
 ```fish
 brew install swiftformat git-format-staged
@@ -339,9 +302,8 @@ end
 
 If you already installed this project's hook, refresh it with
 `install -m 755 .githooks/pre-commit "$hook_path"`. If you use a custom hook,
-integrate the checks from `.githooks/pre-commit`. The hook checks Swift headers
-and comments in staged files and formats staged Swift code while preserving
-unstaged edits.
+integrate the formatting step from `.githooks/pre-commit`. The hook formats
+staged Swift code while preserving unstaged edits.
 
 ## Release acceptance
 

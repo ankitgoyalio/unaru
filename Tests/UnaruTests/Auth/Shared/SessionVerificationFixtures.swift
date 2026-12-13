@@ -1,11 +1,4 @@
-//
-//  SessionVerificationFixtures.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// SessionVerificationFixtures.swift
 
 import ArgumentParser
 import Foundation
@@ -66,20 +59,20 @@ class ProfileStub: URLProtocol, @unchecked Sendable {
 final class ActiveProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 200, body: """
-        {"status":"success","data":{
-            "user_id":"AB1234","user_type":"individual","email":"test@example.com",
-            "user_name":"Test User","user_shortname":"Test","broker":"ZERODHA",
-            "meta":{"demat_consent":""}
-        }}
-        """)
+            {"status":"success","data":{
+                "user_id":"AB1234","user_type":"individual","email":"test@example.com",
+                "user_name":"Test User","user_shortname":"Test","broker":"ZERODHA",
+                "meta":{"demat_consent":""}
+            }}
+            """)
     }
 }
 
 final class RejectedProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 403, body: """
-        {"status":"error","error_type":"TokenException","message":"Rejected access token test-access"}
-        """)
+            {"status":"error","error_type":"TokenException","message":"Rejected access token test-access"}
+            """)
     }
 }
 
@@ -92,8 +85,8 @@ final class TimedOutProfile: ProfileStub, @unchecked Sendable {
 final class ForbiddenProfile: ProfileStub, @unchecked Sendable {
     override func startLoading() {
         respond(status: 403, body: """
-        {"status":"error","error_type":"PermissionException","message":"Forbidden"}
-        """)
+            {"status":"error","error_type":"PermissionException","message":"Forbidden"}
+            """)
     }
 }
 

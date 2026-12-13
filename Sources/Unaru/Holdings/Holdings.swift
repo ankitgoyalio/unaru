@@ -1,11 +1,4 @@
-//
-//  Holdings.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// Holdings.swift
 
 import ArgumentParser
 import Foundation
@@ -57,7 +50,7 @@ struct Holdings: AsyncParsableCommand {
             [
                 holding.tradingSymbol, holding.exchange, String(holding.quantity), String(holding.t1Quantity),
                 holding.averagePrice.formatted(priceFormat), holding.lastPrice.formatted(priceFormat),
-                holding.pnl.formatted(priceFormat),
+                holding.pnl.formatted(priceFormat)
             ]
         }
         ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 2)
@@ -69,14 +62,14 @@ struct Holdings: AsyncParsableCommand {
         let dayChange = holding.dayChange.map { $0.formatted(priceFormat) }
         let dayChangePercentage = holding.dayChangePercentage.map { $0.formatted(priceFormat) + "%" }
         print("""
-          ISIN: \(holding.isin)
-          Day change: \(dayChange ?? unavailable)
-          Day change percentage: \(dayChangePercentage ?? unavailable)
-          Collateral quantity: \(holding.collateralQuantity)
-          Collateral type: \(holding.availableCollateralType ?? unavailable)
-          Authorised quantity: \(holding.authorisedQuantity)
-          Authorised date: \(holding.authorisedDate ?? unavailable)
-        """)
+              ISIN: \(holding.isin)
+              Day change: \(dayChange ?? unavailable)
+              Day change percentage: \(dayChangePercentage ?? unavailable)
+              Collateral quantity: \(holding.collateralQuantity)
+              Collateral type: \(holding.availableCollateralType ?? unavailable)
+              Authorised quantity: \(holding.authorisedQuantity)
+              Authorised date: \(holding.authorisedDate ?? unavailable)
+            """)
         if let authorisation = holding.authorisation {
             for (transferType, quantities) in authorisation.sorted(by: { $0.key < $1.key }) {
                 for (timestamp, quantity) in quantities.sorted(by: { $0.key < $1.key }) {
@@ -86,12 +79,12 @@ struct Holdings: AsyncParsableCommand {
         }
         if let mtf = holding.mtf {
             print("""
-              MTF quantity: \(mtf.quantity)
-              MTF used quantity: \(mtf.usedQuantity)
-              MTF average price: \(mtf.averagePrice.formatted(priceFormat))
-              MTF value: \(mtf.value.formatted(priceFormat))
-              MTF initial margin: \(mtf.initialMargin.formatted(priceFormat))
-            """)
+                  MTF quantity: \(mtf.quantity)
+                  MTF used quantity: \(mtf.usedQuantity)
+                  MTF average price: \(mtf.averagePrice.formatted(priceFormat))
+                  MTF value: \(mtf.value.formatted(priceFormat))
+                  MTF initial margin: \(mtf.initialMargin.formatted(priceFormat))
+                """)
         }
     }
 }

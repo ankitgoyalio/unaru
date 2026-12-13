@@ -1,11 +1,4 @@
-//
-//  AuthStatus.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// AuthStatus.swift
 
 import ArgumentParser
 
@@ -26,12 +19,14 @@ extension Auth {
         func run(store: any AuthStore, terminal: any AuthTerminal, kite: KiteSessionClient) async throws {
             let session = try await verifySavedSession(in: store, using: kite)
             switch session {
-            case let .active(userID):
-                terminal.write("Signed in as \(userID).")
-            case .signedOut:
-                throw AuthFailure("Signed out. Run unaru auth login to sign in.")
-            case .rejected:
-                throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
+                case let .active(userID):
+                    terminal.write("Signed in as \(userID).")
+
+                case .signedOut:
+                    throw AuthFailure("Signed out. Run unaru auth login to sign in.")
+
+                case .rejected:
+                    throw AuthFailure("Kite Session expired or is invalid. Run unaru auth login to sign in.")
             }
         }
     }
