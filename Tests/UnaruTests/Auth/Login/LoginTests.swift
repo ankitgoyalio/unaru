@@ -1,11 +1,4 @@
-//
-//  LoginTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// LoginTests.swift
 
 import ArgumentParser
 import Foundation
@@ -14,7 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct LoginTests {
-    @Test func loginExchangesMatchingCallbackAndSavesSession() async throws {
+    @Test
+    func loginExchangesMatchingCallbackAndSavesSession() async throws {
         let store = MemoryAuthStore()
         let terminal = TestTerminal { line in
             guard let url = URL(string: line), url.scheme == "https" else { return }
@@ -42,7 +36,8 @@ struct LoginTests {
         #expect(!terminal.output.contains { $0.contains("test-secret") || $0.contains("test-access") })
     }
 
-    @Test func occupiedPortWithoutTerminalStopsLoginBeforePrintingLink() async throws {
+    @Test
+    func occupiedPortWithoutTerminalStopsLoginBeforePrintingLink() async throws {
         let listener = try KiteCallbackListener()
         defer { listener.close() }
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -61,7 +56,8 @@ struct LoginTests {
         #expect(try store.loadAccessToken() == nil)
     }
 
-    @Test func mismatchedCallbackLeavesCurrentAttemptWaitingForKite() async throws {
+    @Test
+    func mismatchedCallbackLeavesCurrentAttemptWaitingForKite() async throws {
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
         let store = MemoryAuthStore()
         let configuration = URLSessionConfiguration.ephemeral
@@ -95,7 +91,8 @@ struct LoginTests {
         #expect(try store.loadAccessToken() == "test-access")
     }
 
-    @Test func callbackTimeoutReleasesPortForNextLogin() async throws {
+    @Test
+    func callbackTimeoutReleasesPortForNextLogin() async throws {
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
         let store = MemoryAuthStore()
 
@@ -113,7 +110,8 @@ struct LoginTests {
         listener.close()
     }
 
-    @Test func cancelledLoginReleasesPortAndKeepsSavedCredentials() async throws {
+    @Test
+    func cancelledLoginReleasesPortAndKeepsSavedCredentials() async throws {
         let (links, notification) = AsyncStream<Void>.makeStream()
 
         await withTaskGroup(of: Void.self) { group in
@@ -198,13 +196,13 @@ private final class KiteExchangeStub: URLProtocol, @unchecked Sendable {
         let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data("""
-        {"status":"success","data":{
-            "user_id":"AB1234","user_name":"Test User","user_shortname":"Test","email":"test@example.com",
-            "user_type":"individual","broker":"ZERODHA","exchanges":[],"products":[],"order_types":[],
-            "api_key":"test-key","access_token":"test-access","public_token":"test-public",
-            "login_time":"2026-11-30 09:00:00","meta":{"demat_consent":""}
-        }}
-        """.utf8))
+            {"status":"success","data":{
+                "user_id":"AB1234","user_name":"Test User","user_shortname":"Test","email":"test@example.com",
+                "user_type":"individual","broker":"ZERODHA","exchanges":[],"products":[],"order_types":[],
+                "api_key":"test-key","access_token":"test-access","public_token":"test-public",
+                "login_time":"2026-11-30 09:00:00","meta":{"demat_consent":""}
+            }}
+            """.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
 }

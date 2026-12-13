@@ -10,18 +10,18 @@ let package = Package(
     products: [.executable(name: "unaru", targets: ["Unaru"])],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.6.0"),
-        .package(url: "https://github.com/ankitgoyalio/swiftkiteconnect.git", exact: "0.1.0"),
+        .package(url: "https://github.com/ankitgoyalio/swiftkiteconnect.git", exact: "0.1.0")
     ],
     targets: [
         .executableTarget(
             name: "Unaru",
             dependencies: [
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
-                .product(name: "KiteConnect", package: "swiftkiteconnect"),
+                .product(name: "KiteConnect", package: "swiftkiteconnect")
             ],
             exclude: buildAuthProcessFixture ? ["Auth/Shared/AuthEnvironment.swift"] : ["ProcessFixtures"],
             resources: [.copy("Auth/Setup/kite-setup.sh")]
         ),
-        .testTarget(name: "UnaruTests", dependencies: ["Unaru"]),
+        .testTarget(name: "UnaruTests", dependencies: ["Unaru"])
     ]
 )

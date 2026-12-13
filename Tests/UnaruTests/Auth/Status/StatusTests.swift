@@ -1,16 +1,10 @@
-//
-//  StatusTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// StatusTests.swift
 
 import Testing
 
 struct StatusTests {
-    @Test func statusDisplaysTheUserIDForAVerifiedSession() async throws {
+    @Test
+    func statusDisplaysTheUserIDForAVerifiedSession() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
 
@@ -20,7 +14,8 @@ struct StatusTests {
         #expect(terminal.output == ["Signed in as AB1234.", "Signed in as AB1234."])
     }
 
-    @Test func statusReportsRejectedSessionThenReportsSignedOut() async throws {
+    @Test
+    func statusReportsRejectedSessionThenReportsSignedOut() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
 
@@ -33,7 +28,8 @@ struct StatusTests {
         #expect(terminal.output.isEmpty)
     }
 
-    @Test func statusPreservesTheSessionWhenKiteTimesOut() async throws {
+    @Test
+    func statusPreservesTheSessionWhenKiteTimesOut() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
 

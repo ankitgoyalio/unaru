@@ -1,11 +1,4 @@
-//
-//  Unaru.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// Unaru.swift
 
 import ArgumentParser
 
@@ -19,7 +12,7 @@ struct Unaru: AsyncParsableCommand {
             Holdings.self,
             Funds.self,
             Positions.self,
-            Orders.self,
+            Orders.self
         ]
     )
 }

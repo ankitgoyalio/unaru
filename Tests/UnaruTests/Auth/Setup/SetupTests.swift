@@ -1,11 +1,4 @@
-//
-//  SetupTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// SetupTests.swift
 
 import ArgumentParser
 import Foundation
@@ -13,7 +6,8 @@ import Testing
 @testable import Unaru
 
 struct SetupTests {
-    @Test func savedKiteSessionBlocksCredentialReplacement() throws {
+    @Test
+    func savedKiteSessionBlocksCredentialReplacement() throws {
         let command = try #require(try Unaru.parseAsRoot(["auth", "setup"]) as? Auth.Setup)
         let store = MemoryAuthStore()
         let saved = ApplicationCredentials(apiKey: "old-key", apiSecret: "old-secret")
@@ -36,7 +30,8 @@ struct SetupTests {
         #expect(try store.loadAccessToken() == "saved-access")
     }
 
-    @Test func decliningReplacementKeepsSavedCredentials() throws {
+    @Test
+    func decliningReplacementKeepsSavedCredentials() throws {
         let command = try #require(try Unaru.parseAsRoot(["auth", "setup"]) as? Auth.Setup)
         let store = MemoryAuthStore()
         let saved = ApplicationCredentials(apiKey: "old-key", apiSecret: "old-secret")

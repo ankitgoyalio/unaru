@@ -1,11 +1,4 @@
-//
-//  Orders.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// Orders.swift
 
 import ArgumentParser
 import Foundation
@@ -38,7 +31,7 @@ struct Orders: AsyncParsableCommand {
             [
                 order.orderID, order.orderTimestamp, order.tradingSymbol, order.exchange,
                 order.transactionType, order.status,
-                order.quantity.formatted(quantityFormat), order.filledQuantity.formatted(quantityFormat),
+                order.quantity.formatted(quantityFormat), order.filledQuantity.formatted(quantityFormat)
             ]
         }
         ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 6)

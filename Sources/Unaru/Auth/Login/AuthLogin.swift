@@ -1,11 +1,4 @@
-//
-//  AuthLogin.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// AuthLogin.swift
 
 import ArgumentParser
 import Darwin
@@ -84,7 +77,7 @@ extension Auth {
             loginURL.queryItems = [
                 URLQueryItem(name: "v", value: "3"),
                 URLQueryItem(name: "api_key", value: credentials.apiKey),
-                URLQueryItem(name: "redirect_params", value: "state=\(state)"),
+                URLQueryItem(name: "redirect_params", value: "state=\(state)")
             ]
 
             try Task.checkCancellation()

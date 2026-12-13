@@ -1,18 +1,12 @@
-//
-//  LoginSessionTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// LoginSessionTests.swift
 
 import ArgumentParser
 import Testing
 @testable import Unaru
 
 extension LoginTests {
-    @Test func loginReusesVerifiedSessionWithoutPrintingLink() async throws {
+    @Test
+    func loginReusesVerifiedSessionWithoutPrintingLink() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -27,7 +21,8 @@ extension LoginTests {
         #expect(terminal.output == ["Signed in as AB1234.", "Signed in as AB1234."])
     }
 
-    @Test func loginPrintsSignInLinkAfterKiteRejectsTheSavedSession() async throws {
+    @Test
+    func loginPrintsSignInLinkAfterKiteRejectsTheSavedSession() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)
@@ -46,7 +41,8 @@ extension LoginTests {
         }
     }
 
-    @Test func loginPreservesTheSessionAndSkipsTheSignInLinkWhenVerificationIsInconclusive() async throws {
+    @Test
+    func loginPreservesTheSessionAndSkipsTheSignInLinkWhenVerificationIsInconclusive() async throws {
         let store = try savedVerificationSession()
         let terminal = TestTerminal()
         let command = try #require(try Unaru.parseAsRoot(["auth", "login"]) as? Auth.Login)

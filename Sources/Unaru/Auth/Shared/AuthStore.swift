@@ -1,11 +1,4 @@
-//
-//  AuthStore.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// AuthStore.swift
 
 import Darwin
 import Foundation

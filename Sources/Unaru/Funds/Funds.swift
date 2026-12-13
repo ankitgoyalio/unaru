@@ -1,11 +1,4 @@
-//
-//  Funds.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// Funds.swift
 
 import ArgumentParser
 import Foundation
@@ -41,7 +34,7 @@ struct Funds: AsyncParsableCommand {
         let rows = balances.map { balance in
             [
                 balance.segment, balance.enabled ? "Yes" : "No",
-                balance.availableFunds.formatted(amountFormat), balance.usedMargin.formatted(amountFormat),
+                balance.availableFunds.formatted(amountFormat), balance.usedMargin.formatted(amountFormat)
             ]
         }
         ReadCommandOutput.printTable(header: header, rows: rows, textColumns: 2)

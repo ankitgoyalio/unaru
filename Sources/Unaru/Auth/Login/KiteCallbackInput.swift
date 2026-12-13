@@ -1,11 +1,4 @@
-//
-//  KiteCallbackInput.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/12/01.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// KiteCallbackInput.swift
 
 import Darwin
 import Foundation
@@ -45,15 +38,18 @@ struct KiteCallbackInput {
         while true {
             try Task.checkCancellation()
             switch poll(&input, 1, 0) {
-            case 0:
-                try await Task.sleep(for: .milliseconds(25))
-                continue
-            case -1 where errno == EINTR:
-                continue
-            case -1:
-                return nil
-            default:
-                break
+                case 0:
+                    try await Task.sleep(for: .milliseconds(25))
+                    continue
+
+                case -1 where errno == EINTR:
+                    continue
+
+                case -1:
+                    return nil
+
+                default:
+                    break
             }
 
             let count = read(STDIN_FILENO, &buffer, buffer.count)
@@ -63,34 +59,38 @@ struct KiteCallbackInput {
             guard count > 0 else { return nil }
             for byte in buffer.prefix(count) {
                 switch byte {
-                case 0x04 where line.isEmpty:
-                    return nil
-                case 0x04, 0x0A, 0x0D:
-                    if !tooLong {
-                        let url = String(decoding: line, as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                        if let token = KiteCallbackListener.requestToken(inPastedURL: url, state: state) {
-                            return token
+                    case 0x04 where line.isEmpty:
+                        return nil
+
+                    case 0x04, 0x0A, 0x0D:
+                        if !tooLong {
+                            let url = String(decoding: line, as: UTF8.self)
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            if let token = KiteCallbackListener.requestToken(inPastedURL: url, state: state) {
+                                return token
+                            }
                         }
-                    }
-                    print(tooLong ? "That URL is too long. Paste a callback URL under 8 KiB."
-                        : "That URL does not match this sign-in attempt. Paste the full callback URL and press Return.")
-                    fflush(nil)
-                    line.removeAll(keepingCapacity: true)
-                    tooLong = false
-                case 0x08, 0x7F:
-                    if !tooLong {
-                        _ = line.popLast()
-                    }
-                case 0x15:
-                    line.removeAll(keepingCapacity: true)
-                    tooLong = false
-                default:
-                    if line.count < Self.maxURLBytes {
-                        line.append(byte)
-                    } else {
-                        tooLong = true
-                    }
+                        print(tooLong ? "That URL is too long. Paste a callback URL under 8 KiB."
+                            : "That URL does not match this sign-in attempt. Paste the full callback URL and press Return.")
+                        fflush(nil)
+                        line.removeAll(keepingCapacity: true)
+                        tooLong = false
+
+                    case 0x08, 0x7F:
+                        if !tooLong {
+                            _ = line.popLast()
+                        }
+
+                    case 0x15:
+                        line.removeAll(keepingCapacity: true)
+                        tooLong = false
+
+                    default:
+                        if line.count < Self.maxURLBytes {
+                            line.append(byte)
+                        } else {
+                            tooLong = true
+                        }
                 }
             }
         }

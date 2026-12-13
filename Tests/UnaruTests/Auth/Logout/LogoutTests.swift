@@ -1,11 +1,4 @@
-//
-//  LogoutTests.swift
-//  Unaru
-//
-//  Created by Ankit Goyal on 2026/11/30.
-//
-//  Copyright (c) 2026 Ankit Goyal
-//
+// LogoutTests.swift
 
 import ArgumentParser
 import Foundation
@@ -13,7 +6,8 @@ import Testing
 @testable import Unaru
 
 struct LogoutTests {
-    @Test func logoutRevokesSavedSessionAndPreservesApplicationCredentials() async throws {
+    @Test
+    func logoutRevokesSavedSessionAndPreservesApplicationCredentials() async throws {
         let store = try savedSession()
         let terminal = LogoutTerminal()
 
@@ -24,7 +18,8 @@ struct LogoutTests {
         #expect(terminal.output == ["Signed out of Kite."])
     }
 
-    @Test func repeatedLogoutSucceedsWithoutContactingKite() async throws {
+    @Test
+    func repeatedLogoutSucceedsWithoutContactingKite() async throws {
         let store = try savedSession()
         let terminal = LogoutTerminal()
         try await logout(store: store, terminal: terminal, respondingWith: KiteLogoutStub.self)
@@ -34,7 +29,8 @@ struct LogoutTests {
         #expect(terminal.output == ["Signed out of Kite.", "No Kite Session is saved."])
     }
 
-    @Test func tokenExceptionClearsAlreadyInvalidSession() async throws {
+    @Test
+    func tokenExceptionClearsAlreadyInvalidSession() async throws {
         let store = try savedSession()
         let terminal = LogoutTerminal()
 
@@ -130,13 +126,14 @@ private class KiteLogoutStub: URLProtocol, @unchecked Sendable {
         #expect(query?.contains(URLQueryItem(name: "access_token", value: "test-access")) == true)
 
         switch type(of: self).response {
-        case .success(let (status, body)):
-            let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(body.utf8))
-            client?.urlProtocolDidFinishLoading(self)
-        case let .failure(error):
-            client?.urlProtocol(self, didFailWithError: error)
+            case .success(let (status, body)):
+                let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+
+            case let .failure(error):
+                client?.urlProtocol(self, didFailWithError: error)
         }
     }
 }
