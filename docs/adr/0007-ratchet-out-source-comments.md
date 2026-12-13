@@ -1,6 +1,6 @@
 # Ratchet out source comments
 
-**Retired.** SwiftFormat now manages filename-only headers. The pre-commit hook and CI no longer restrict new or edited comments.
+**Retired.** SwiftFormat now manages filename-only headers. Pull requests enforce formatting. Unaru no longer ships a pre-commit hook or restricts new or edited comments.
 
 Implementation decisions live in ADRs so their trade-offs can be found and updated together. Swift files under `Sources` and `Tests` retain their standard headers for per-file authorship and creation dates. The comment checker exempts the leading header when it matches the required format and the notice in `LICENSE`.
 

@@ -288,29 +288,19 @@ error affects those commands. The process runner already uses `.build/security`.
 ### Format Swift code
 
 Use [SwiftFormat 0.64.8](https://github.com/nicklockwood/SwiftFormat/releases/tag/0.64.8)
-to match CI. From the package root, run `swiftformat Package.swift Sources Tests`
-to apply formatting or `swiftformat --lint Package.swift Sources Tests` to check it.
-SwiftFormat adds a filename header such as `// Example.swift` followed by a
-blank line to files in `Sources` and `Tests`.
+to match the required pull request check. With `swiftformat` on your PATH,
+run these commands from the package root.
 
-To install SwiftFormat and the optional pre-commit hook in Fish, run the
-following from the package root. Git shares the installed hook across worktrees.
+```sh
+# Apply formatting
+swiftformat Package.swift Sources Tests
 
-```fish
-brew install swiftformat
-set hook_path (git rev-parse --git-path hooks/pre-commit)
-if not test -e "$hook_path"
-    install -m 755 .githooks/pre-commit "$hook_path"
-end
+# Check formatting without changing files
+swiftformat --lint Package.swift Sources Tests
 ```
 
-To replace an older copy of this project's hook, run
-`install -m 755 .githooks/pre-commit "$hook_path"`. If you have a custom hook,
-integrate the check from `.githooks/pre-commit` instead.
-
-The hook checks staged Swift content without changing the index or working
-tree. If formatting fails, run `swiftformat` on the reported file and stage
-the intended changes again. Use `git add -p` for partially staged files.
+SwiftFormat adds a filename header such as `// Example.swift` followed by a
+blank line to files in `Sources` and `Tests`.
 
 ## Release acceptance
 
