@@ -44,9 +44,11 @@ final class LoginTerminal {
 
     init(_ cli: CLIFixture) throws {
         var master: Int32 = -1
-        var argv = [cli.executable.path, "auth", "login"].map { strdup($0) } + [nil]
+        let command: [String] = [cli.executable.path, "auth", "login"]
+        var argv = command.map { strdup($0) }
         defer { argv.forEach { free($0) } }
-        guard let executable = argv[0] else { throw InteractionError.system(ENOMEM) }
+        guard let executable = argv[0], !argv.contains(nil) else { throw InteractionError.system(ENOMEM) }
+        argv.append(nil)
         pid = cli.directory.path.withCString { directory in
             argv.withUnsafeMutableBufferPointer { args in
                 let arguments = args.baseAddress!
@@ -100,6 +102,7 @@ final class LoginTerminal {
 
 final class PipedAuth {
     private let process = Process()
+    private let exited = DispatchSemaphore(value: 0)
     private let input = Pipe()
     private let errors = Pipe()
     let output: Transcript
@@ -117,13 +120,14 @@ final class PipedAuth {
         }
         process.standardOutput = pipe
         process.standardError = errors
+        process.terminationHandler = { [exited] _ in exited.signal() }
         try process.run()
     }
 
     deinit {
         if process.isRunning {
             kill(process.processIdentifier, SIGKILL)
-            process.waitUntilExit()
+            _ = exited.wait(timeout: .now() + 5)
         }
     }
 
@@ -134,7 +138,7 @@ final class PipedAuth {
 
     func finish() throws -> CommandResult {
         try output.read()
-        process.waitUntilExit()
+        guard exited.wait(timeout: .now() + 5) == .success else { throw CommandError.timeout }
         let error = errors.fileHandleForReading.readDataToEndOfFile()
         return CommandResult(status: process.terminationStatus, stdout: output.text, stderr: String(decoding: error, as: UTF8.self))
     }
