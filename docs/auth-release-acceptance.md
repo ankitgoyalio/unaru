@@ -60,7 +60,8 @@ positions, funds, and orders, and checks that the session file stays unchanged.
 It prints only pass/fail results and exits nonzero on a failure.
 
 ```sh
-python3 scripts/check-live-reads.py .build/release/unaru
+swiftc -swift-version 6 Tests/UnaruTests/Support/*.swift scripts/check-live-reads.swift -o .build/check-live-reads
+.build/check-live-reads .build/release/unaru
 ```
 
 In your private terminal, compare representative results with Kite using the

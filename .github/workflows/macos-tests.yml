@@ -21,8 +21,5 @@ jobs:
       - name: Run Swift tests
         run: swift test --security-path .build/security --only-use-versions-from-resolved-file
 
-      - name: Run CLI process tests
-        run: python3 Tests/AuthProcess/run.py
-
-      - name: Run wizard template tests
-        run: python3 Tests/WizardTemplate/test_write_env.py
+      - name: Build the live read checker without accessing Kite
+        run: swiftc -swift-version 6 Tests/UnaruTests/Support/*.swift scripts/check-live-reads.swift -o .build/check-live-reads

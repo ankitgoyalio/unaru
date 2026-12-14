@@ -244,19 +244,18 @@ Kite rejects it, run `unaru auth login`.
 Pull requests into `main` must pass SwiftFormat and macOS Tests before merging.
 Only macOS Tests runs again on pushes to `main`.
 
-Run these checks from the package root on macOS. The Swift and CLI process
-suites use the same Auth callback port, so run them in sequence. The process
-suite builds a disposable CLI with Kite fixtures and temporary Auth state.
+Run the full Swift Testing suite from the package root on macOS. It includes
+the CLI process and Bash wizard template tests. Process tests build a disposable
+CLI with intercepted Kite requests and temporary Auth state. Tests that use
+the Auth callback port run serially within the login suite.
 
 ```sh
 swift test
-python3 Tests/AuthProcess/run.py
-python3 Tests/WizardTemplate/test_write_env.py
 ```
 
-The macOS CI job runs these checks in that order. For one command's process
-fixtures, use `python3 Tests/AuthProcess/run.py -k holdings` or substitute the
-command name.
+For focused runs, use `swift test --filter ReadTests`, `swift test --filter LoginTests`
+or `swift test --filter WizardTemplateTests`. The macOS CI job also compiles
+the live read checker. Running that checker requires a separate release acceptance run.
 
 ### Author a setup wizard
 
@@ -293,10 +292,10 @@ run these commands from the package root.
 
 ```sh
 # Apply formatting
-swiftformat Package.swift Sources Tests
+swiftformat Package.swift Sources Tests scripts/check-live-reads.swift
 
 # Check formatting without changing files
-swiftformat --lint Package.swift Sources Tests
+swiftformat --lint Package.swift Sources Tests scripts/check-live-reads.swift
 ```
 
 SwiftFormat adds a filename header such as `// Example.swift` followed by a

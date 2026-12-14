@@ -24,4 +24,4 @@ jobs:
             --output "$RUNNER_TEMP/swiftformat.zip"
           printf '%s  %s\n' "$SWIFTFORMAT_SHA256" "$RUNNER_TEMP/swiftformat.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/swiftformat.zip" -d "$RUNNER_TEMP"
-          "$RUNNER_TEMP/swiftformat_linux" --lint Package.swift Sources Tests --reporter github-actions-log
+          "$RUNNER_TEMP/swiftformat_linux" --lint Package.swift Sources Tests scripts/check-live-reads.swift --reporter github-actions-log

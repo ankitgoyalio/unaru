@@ -22,6 +22,9 @@ let package = Package(
             exclude: buildAuthProcessFixture ? ["Auth/Shared/AuthEnvironment.swift"] : ["ProcessFixtures"],
             resources: [.copy("Auth/Setup/kite-setup.sh")]
         ),
-        .testTarget(name: "UnaruTests", dependencies: ["Unaru"])
+        .testTarget(
+            name: "UnaruTests", dependencies: ["Unaru"],
+            resources: [.copy("Process/Fixtures")]
+        )
     ]
 )
