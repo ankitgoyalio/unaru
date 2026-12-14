@@ -47,7 +47,7 @@ struct HoldingDetails: Encodable {
 
 extension Holding {
     var availableCollateralType: String? {
-        guard let collateralType, !collateralType.isEmpty else { return nil }
+        guard let collateralType, !collateralType.allSatisfy(\.isWhitespace) else { return nil }
         return collateralType
     }
 }

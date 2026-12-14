@@ -1,0 +1,63 @@
+[
+  {
+    "tradingsymbol": "INFY",
+    "exchange": "NSE",
+    "instrument_token": 408065,
+    "isin": "INE009A01021",
+    "product": "CNC",
+    "price": 0,
+    "quantity": 12,
+    "used_quantity": 2,
+    "t1_quantity": 3,
+    "realised_quantity": 12,
+    "authorised_quantity": 5,
+    "opening_quantity": 12,
+    "collateral_quantity": 4,
+    "discrepancy": true,
+    "average_price": 1456.2345,
+    "last_price": 1485.5,
+    "close_price": 1475.0,
+    "pnl": -16.75,
+    "short_quantity": 0,
+    "day_change": 0,
+    "day_change_percentage": -1.25,
+    "collateral_type": "pledged",
+    "authorised_date": "2025-01-17 00:00:00",
+    "authorisation": {
+      "debit": {
+        "2025-01-17 00:00:00": 5,
+        "2025-01-16 00:00:00": 0
+      }
+    },
+    "mtf": {
+      "quantity": 6,
+      "used_quantity": 1,
+      "average_price": 1400.25,
+      "value": 8401.5,
+      "initial_margin": 0
+    }
+  },
+  {
+    "tradingsymbol": "INFY",
+    "exchange": "NSE",
+    "instrument_token": 408065,
+    "isin": "INE009A01021",
+    "product": "CNC",
+    "price": 0,
+    "quantity": 12,
+    "used_quantity": 0,
+    "t1_quantity": 3,
+    "realised_quantity": 12,
+    "authorised_quantity": 0,
+    "opening_quantity": 12,
+    "collateral_quantity": 0,
+    "discrepancy": false,
+    "average_price": 1456.2345,
+    "last_price": 1485.5,
+    "close_price": 1475.0,
+    "pnl": -16.75,
+    "collateral_type": null,
+    "day_change_percentage": null,
+    "mtf": null
+  }
+]

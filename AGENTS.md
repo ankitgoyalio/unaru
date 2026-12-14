@@ -25,8 +25,9 @@ copy [scripts/wizard-template.sh](scripts/wizard-template.sh) as the starting te
   `Auth/Shared/SavedSessionRead.swift`, `Auth/Shared/KiteSessionClient.swift`,
   and `ReadCommandOutput.swift`.
 - **Tests** mirror the Auth command folders under `Tests/UnaruTests/Auth/`.
-  Auth and read-command fixtures run through `Tests/AuthProcess/run.py`. For a
-  focused run, use `python3 Tests/AuthProcess/run.py -k holdings`. Run the process
-  suite after `swift test` because both use the registered callback port.
+  `swift test` includes CLI process tests in `Tests/UnaruTests/Process/` and
+  wizard template tests in `Tests/UnaruTests/WizardTemplate/`. Use
+  `swift test --filter ReadTests` for read-command fixtures. Keep tests using
+  the registered callback port in the serialized `LoginTests` suite.
 - **Development checks** and pinned SDK troubleshooting are in
   [Development checks](README.md#development-checks).
